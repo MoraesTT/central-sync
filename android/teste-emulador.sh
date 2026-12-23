@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Teste de ponta a ponta no emulador: alarme, aviso, pausa e barreira do Reels.
+set -u
+OUT=${1:-saida}; mkdir -p "$OUT"; FALHAS=0; P=br.central.app; IG=com.instagram.android
+ok(){ echo "OK    $1" | tee -a "$OUT/resultado.txt"; }
+ruim(){ echo "FALHA $1" | tee -a "$OUT/resultado.txt"; FALHAS=$((FALHAS+1)); foto "falha-$FALHAS"; }
+foto(){ adb exec-out screencap -p > "$OUT/$1.png"; }
+tela(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml; }
+tem(){ for _ in $(seq "${2:-8}"); do tela | grep -qF "$1" && return 0; sleep 1; done; return 1; }
+toca(){ local b; for _ in 1 2 3 4 5; do b=$(tela | grep -oP "(text|content-desc)=\"$1\"[^>]*?bounds=\"\K[^\"]+" | head -1); [ -n "$b" ] && break; sleep 1; done
+  [ -z "$b" ] && { ruim "não achei o botão '$1'"; return 1; }; read -r a c d e <<<"$(echo "$b" | tr -c '0-9\n' ' ')"; adb shell input tap $(((a+d)/2)) $(((c+e)/2)); sleep 1; }
+frente(){ adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'; }
+espera_frente(){ for _ in $(seq "${2:-12}"); do frente | grep -q "$1" && return 0; sleep 1; done; return 1; }
+verifica(){ if "${@:2}"; then ok "$1"; else ruim "$1"; fi; }
+nao(){ ! "$@"; }
+hora(){ adb shell "su 0 date $1" >/dev/null; }
+
+adb root; adb wait-for-device; sleep 3
+adb shell settings put global auto_time 0; adb shell settings put system screen_off_timeout 600000
+adb shell "su 0 setprop persist.sys.timezone America/Sao_Paulo"; hora 010406002027.00
+adb install -r "$2"; adb install -r "$3"
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell dumpsys deviceidle whitelist +$P >/dev/null
+adb logcat -c
+adb shell am start -W -n $P/.MainActivity >/dev/null
+verifica "abre na tela Hoje" tem "Metas do dia" 25; foto 1-hoje
+for a in Alarmes Freio Ajustes; do toca $a && foto "2-$a"; done
+toca Alarmes; toca Novo; sleep 2; foto 3-novo-alarme; adb shell input keyevent 4; sleep 1
+
+echo "--- alarme com a tela apagada"
+adb shell input keyevent 3; hora 010406292027.50; sleep 2; adb shell input keyevent 223
+sleep 14
+verifica "alarme acende a tela e abre sozinho" espera_frente AlarmeActivity 10
+verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | grep -q 'alarme tocando som=true'"; foto 4-alarme
+toca "Adiar 10 min"; sleep 2
+verifica "soneca desliga o som" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
+adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
+hora 010406402027.10; sleep 6
+verifica "soneca toca de novo" espera_frente AlarmeActivity 15
+adb shell input keyevent 224; toca "Parar"
+
+echo "--- aviso com Feito"
+adb shell am force-stop com.google.android.apps.nexuslauncher; adb shell input keyevent 3; hora 010407592027.55; sleep 12
+verifica "aviso chega com o app fechado" bash -c "adb shell dumpsys notification --noredact | grep -q 'Bloco de foco'"
+hora 010408202027.05; sleep 6
+verifica "cobra de novo depois de 20 min" bash -c "adb shell dumpsys notification --noredact | grep -q 'Ainda falta: Bloco de foco'"
+adb shell cmd statusbar expand-notifications; sleep 2; foto 5-aviso
+toca Feito; adb shell cmd statusbar collapse
+adb shell am start -n $P/.MainActivity >/dev/null
+verifica "Feito na notificação marca a meta" tem "feito às" 8; foto 6-hoje-feito
+
+echo "--- freio"
+abre_ig(){ adb shell am start -n $IG/.Falso >/dev/null; }
+adb shell input keyevent 3; sleep 1; abre_ig
+verifica "abrir o Instagram mostra a pausa" espera_frente PausaActivity 12; foto 7-pausa
+toca Sair; sleep 1
+verifica "Sair volta para a tela inicial" nao espera_frente "$IG\|$P" 1
+abre_ig; espera_frente PausaActivity 12; sleep 6
+toca "Abrir por 5 min"; sleep 5
+verifica "depois da espera, abre e deixa usar" espera_frente $IG 3
+hora 010408262027.00
+verifica "acabou o tempo, a pausa volta" espera_frente PausaActivity 12
+sleep 6; toca "Abrir por 5 min"
+
+echo "--- barreira"
+adb shell settings put secure enabled_accessibility_services $P/$P.BarreiraService; adb shell settings put secure accessibility_enabled 1; sleep 4
+abre_ig; sleep 3
+verifica "a faixa pequena do feed não é barrada" espera_frente Falso 2
+adb shell am start -n $IG/.Reels >/dev/null; sleep 4
+verifica "o Reels em tela cheia é barrado" bash -c "adb logcat -d -s Central:I | grep -q 'barrado com.instagram.android'"
+verifica "e volta para o feed" espera_frente Falso 3
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; toca Freio; foto 8-freio-uso
+
+echo "--- reinício"
+adb reboot; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done; sleep 25
+adb root >/dev/null; sleep 3
+verifica "alarmes voltam depois de reiniciar" bash -c "adb shell dumpsys alarm | grep -q 'item:acordar'"
+verifica "freio volta depois de reiniciar" bash -c "adb shell dumpsys activity services $P | grep -q FreioService"
+adb logcat -d > "$OUT/logcat.txt"; grep -A25 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -A25 "$P" && ruim "o app quebrou"
+echo "falhas: $FALHAS"; exit $((FALHAS>0))

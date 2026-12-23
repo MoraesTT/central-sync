@@ -1,0 +1,18 @@
+{
+  "link": "",
+  "itens": [
+    {"id":"acordar","titulo":"Acordar","hora":"06:30","tipo":"alarme","ativo":false},
+    {"id":"foco","titulo":"Bloco de foco","texto":"Celular longe da mesa.","hora":"08:00","meta":true,"cobrar":true},
+    {"id":"leitura","titulo":"Leitura","texto":"15 minutos.","hora":"22:00","meta":true}
+  ],
+  "freio": {
+    "ligado": true, "espera": 15, "sessao": 5, "barrarReels": true,
+    "apps": [
+      {"pkg":"com.instagram.android","nome":"Instagram","limite":20,"ativo":true},
+      {"pkg":"com.zhiliaoapp.musically","nome":"TikTok","limite":10,"ativo":true},
+      {"pkg":"com.google.android.youtube","nome":"YouTube","limite":45,"ativo":false}
+    ],
+    "janelas": [{"nome":"Noite","de":"22:00","ate":"07:00","ativo":true}]
+  },
+  "frases": ["O que você ia fazer antes de pegar o celular?"]
+}

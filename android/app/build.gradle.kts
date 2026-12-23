@@ -1,0 +1,39 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "br.central.app"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "br.central.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1"
+    }
+    flavorDimensions += "reels"
+    productFlavors {
+        // Instala direto pelo celular. Freia o app inteiro (tempo e pausa ao abrir).
+        create("simples") { dimension = "reels"; buildConfigField("boolean", "TEM_BARREIRA", "false") }
+        // Usa serviço de acessibilidade para sair só da tela do Reels/Shorts. No Brasil o Play Protect
+        // bloqueia esse tipo de APK baixado no celular: instala por adb. Versão maior = atualiza a simples.
+        create("completo") { dimension = "reels"; versionCode = 1001; versionNameSuffix = "-reels"; buildConfigField("boolean", "TEM_BARREIRA", "true") }
+    }
+    buildTypes { release { isMinifyEnabled = false } }
+    buildFeatures { compose = true; buildConfig = true }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+    lint { abortOnError = true; checkReleaseBuilds = false }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.core:core-ktx:1.15.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}

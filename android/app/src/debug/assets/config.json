@@ -1,0 +1,8 @@
+{"link":"https://example.com","itens":[
+ {"id":"acordar","titulo":"Acordar","texto":"Levanta e bebe água.","hora":"06:30","tipo":"alarme"},
+ {"id":"foco","titulo":"Bloco de foco","texto":"Celular longe da mesa.","hora":"08:00","meta":true,"cobrar":true},
+ {"id":"leitura","titulo":"Leitura","texto":"15 minutos.","hora":"21:00","meta":true}],
+ "freio":{"ligado":true,"espera":5,"sessao":5,"barrarReels":true,
+ "apps":[{"pkg":"com.instagram.android","nome":"Instagram","limite":20,"ativo":true},{"pkg":"com.zhiliaoapp.musically","nome":"TikTok","limite":10,"ativo":true}],
+ "janelas":[{"nome":"Noite","de":"22:00","ate":"06:00","ativo":true}]},
+ "frases":["O que você ia fazer antes de pegar o celular?"]}

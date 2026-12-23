@@ -1,0 +1,46 @@
+name: App Android
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults: { run: { working-directory: android } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - name: Testes de regra e APKs
+        run: gradle --no-daemon testSimplesDebugUnitTest assembleSimplesRelease assembleCompletoRelease assembleCompletoDebug :falso:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks-sem-assinatura
+          path: android/app/build/outputs/apk/*/release/*.apk
+          retention-days: 5
+      - name: Liga o KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Teste no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          working-directory: android
+          script: ./teste-emulador.sh saida app/build/outputs/apk/completo/debug/app-completo-debug.apk falso/build/outputs/apk/debug/falso-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emulador, path: android/saida, retention-days: 5 }
