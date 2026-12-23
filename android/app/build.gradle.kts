@@ -22,7 +22,11 @@ android {
         // bloqueia esse tipo de APK baixado no celular: instala por adb. Versão maior = atualiza a simples.
         create("completo") { dimension = "reels"; versionCode = 1001; versionNameSuffix = "-reels"; buildConfigField("boolean", "TEM_BARREIRA", "true") }
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    buildTypes {
+        release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) }
+        // O mesmo APK enxuto da release, assinado com a chave de teste e com a config de teste (src/teste).
+        create("teste") { initWith(getByName("release")); signingConfig = signingConfigs.getByName("debug") }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

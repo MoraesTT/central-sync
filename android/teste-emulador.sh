@@ -35,7 +35,7 @@ verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | grep -q 'alarme
 toca "Adiar 10 min"; sleep 2
 verifica "soneca desliga o som" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
-hora 010406402027.10; sleep 6
+hora 010406412027.30; sleep 4
 verifica "soneca toca de novo" espera_frente AlarmeActivity 15
 adb shell input keyevent 224; toca "Parar"
 
@@ -45,13 +45,14 @@ verifica "aviso chega com o app fechado" bash -c "adb shell dumpsys notification
 hora 010408202027.05; sleep 6
 verifica "cobra de novo depois de 20 min" bash -c "adb shell dumpsys notification --noredact | grep -q 'Ainda falta: Bloco de foco'"
 adb shell cmd statusbar expand-notifications; sleep 2; foto 5-aviso
-toca Feito; adb shell cmd statusbar collapse
+toca Feito; foto 5b-tocou; adb shell cmd statusbar collapse
 adb shell am start -n $P/.MainActivity >/dev/null
 verifica "Feito na notificação marca a meta" tem "feito às" 8; foto 6-hoje-feito
 
 echo "--- freio"
 abre_ig(){ adb shell am start -n $IG/.Falso >/dev/null; }
 adb shell input keyevent 3; sleep 1; abre_ig
+verifica "serviço do freio está de pé" bash -c "adb shell dumpsys activity services $P | grep -q FreioService"
 verifica "abrir o Instagram mostra a pausa" espera_frente PausaActivity 12; foto 7-pausa
 toca Sair; sleep 1
 verifica "Sair volta para a tela inicial" nao espera_frente "$IG\|$P" 1
@@ -77,4 +78,5 @@ adb root >/dev/null; sleep 3
 verifica "alarmes voltam depois de reiniciar" bash -c "adb shell dumpsys alarm | grep -q 'item:acordar'"
 verifica "freio volta depois de reiniciar" bash -c "adb shell dumpsys activity services $P | grep -q FreioService"
 adb logcat -d > "$OUT/logcat.txt"; grep -A25 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -A25 "$P" && ruim "o app quebrou"
+echo "--- log do app"; grep -E " Central *:|br.central.app|AndroidRuntime" "$OUT/logcat.txt" | grep -vE "appops|PackageManager|dex2oat" | tail -90
 echo "falhas: $FALHAS"; exit $((FALHAS>0))

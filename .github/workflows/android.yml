@@ -20,7 +20,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
       - name: Testes de regra e APKs
-        run: gradle --no-daemon testSimplesDebugUnitTest assembleSimplesRelease assembleCompletoRelease assembleCompletoDebug :falso:assembleDebug
+        run: gradle --no-daemon testSimplesDebugUnitTest assembleSimplesRelease assembleCompletoRelease assembleCompletoTeste :falso:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: apks-sem-assinatura
@@ -40,7 +40,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           working-directory: android
-          script: ./teste-emulador.sh saida app/build/outputs/apk/completo/debug/app-completo-debug.apk falso/build/outputs/apk/debug/falso-debug.apk
+          script: ./teste-emulador.sh saida app/build/outputs/apk/completo/teste/app-completo-teste.apk falso/build/outputs/apk/debug/falso-debug.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: emulador, path: android/saida, retention-days: 5 }
+      # As mesmas saídas no log, para quem só alcança a API do GitHub.
+      - name: Imagens e APKs no log
+        if: always()
+        run: |
+          for f in saida/*.png; do [ -s "$f" ] && convert "$f" -resize 400x -quality 70 "${f%.png}.jpg"; done
+          for f in saida/*.jpg app/build/outputs/apk/*/release/*.apk; do echo "@@INI $(basename $f)"; base64 -w 2000 "$f"; echo "@@FIM"; done
