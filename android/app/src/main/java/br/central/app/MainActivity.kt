@@ -25,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,7 +141,7 @@ private fun Alarmes(editar: (Item) -> Unit) {
         Cartao {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).clickable { editar(i) }) {
-                    Text("${i.hora}", fontFamily = Fell, fontSize = 30.sp, color = if (i.ativo) Osso else Cinza)
+                    Text("${i.hora}", fontWeight = FontWeight.Light, fontSize = 32.sp, color = if (i.ativo) Osso else Cinza)
                     Text(i.titulo, fontSize = 17.sp, color = if (i.ativo) Osso else Cinza)
                     Text((if (i.alarme) "alarme" else "aviso") + ", " + dias(i.dias) + if (i.meta) ", meta" else "", fontSize = 14.sp, color = Cinza)
                 }

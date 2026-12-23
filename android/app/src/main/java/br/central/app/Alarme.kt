@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,7 +112,7 @@ class AlarmeActivity : ComponentActivity() {
                 LaunchedEffect(Unit) { while (true) { delay(1000); hora = LocalTime.now(); if (!AlarmeService.tocando) finish() } }
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.weight(1f))
-                    Text(hora.truncatedTo(ChronoUnit.MINUTES).toString(), fontSize = 84.sp, fontFamily = Fell, color = Osso)
+                    Text(hora.truncatedTo(ChronoUnit.MINUTES).toString(), fontSize = 88.sp, fontWeight = FontWeight.Light, color = Osso)
                     Text(item?.titulo ?: "Alarme", fontSize = 28.sp, fontFamily = Fell, color = Osso, textAlign = TextAlign.Center)
                     if (!item?.texto.isNullOrBlank()) Text(item!!.texto, Modifier.padding(top = 10.dp), color = Cinza, textAlign = TextAlign.Center)
                     Spacer(Modifier.weight(1f))

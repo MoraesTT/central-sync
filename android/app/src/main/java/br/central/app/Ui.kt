@@ -26,7 +26,7 @@ val Fell = FontFamily(Font(R.font.fell))
 fun Tema(conteudo: @Composable () -> Unit) = MaterialTheme(
     darkColorScheme(
         primary = Osso, onPrimary = Fundo, background = Fundo, onBackground = Osso, surface = Fundo, onSurface = Osso, onSurfaceVariant = Cinza,
-        surfaceContainer = Painel, surfaceContainerHigh = Painel, surfaceContainerHighest = Linha, secondaryContainer = Linha, onSecondaryContainer = Osso, outline = Cinza, outlineVariant = Linha, error = Vermelho,
+        primaryContainer = Linha, onPrimaryContainer = Osso, surfaceContainer = Painel, surfaceContainerHigh = Painel, surfaceContainerHighest = Linha, secondaryContainer = Linha, onSecondaryContainer = Osso, outline = Cinza, outlineVariant = Linha, error = Vermelho,
     ),
 ) { Surface(color = Fundo, contentColor = Osso, content = conteudo) }
 

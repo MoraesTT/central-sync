@@ -17,7 +17,7 @@ hora(){ adb shell "su 0 date $1" >/dev/null; }
 
 adb root; adb wait-for-device; sleep 3
 adb shell settings put global auto_time 0; adb shell settings put system screen_off_timeout 600000
-adb shell "su 0 setprop persist.sys.timezone America/Sao_Paulo"; if [ "$PARTE" = alarmes ]; then hora 010406002027.00; else hora 010408202027.00; fi
+adb shell "su 0 setprop persist.sys.timezone America/Sao_Paulo"; if [ "$PARTE" = alarmes ]; then hora 010406002027.00; fi
 adb install -r "$2"; adb install -r "$3"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell dumpsys deviceidle whitelist +$P >/dev/null
@@ -26,7 +26,7 @@ adb shell am start -W -n $P/.MainActivity >/dev/null
 verifica "abre na tela Hoje" tem "Metas do dia" 25; foto 1-hoje
 if [ "$PARTE" = alarmes ]; then
 for a in Alarmes Freio Ajustes; do toca $a && foto "2-$a"; done
-toca Alarmes; toca Novo; sleep 2; foto 3-novo-alarme; adb shell input keyevent 4; sleep 1
+toca Alarmes; toca Novo; sleep 2; foto 3-novo-alarme; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1; toca Hoje
 
 echo "--- alarme com a tela apagada"
 adb shell input keyevent 3; hora 010406292027.50; sleep 2; adb shell input keyevent 223
@@ -62,7 +62,8 @@ verifica "Sair volta para a tela inicial" nao espera_frente "$IG\|$P" 1
 abre_ig; espera_frente PausaActivity 12; sleep 6
 toca "Abrir por 5 min"; sleep 5
 verifica "depois da espera, abre e deixa usar" espera_frente $IG 3
-hora 010408262027.00
+# Salto curto: com salto de meses o Android do emulador para de registrar o uso dos apps.
+adb shell "su 0 date @$(( $(adb shell date +%s | tr -d "\r") + 330 ))" >/dev/null
 verifica "acabou o tempo, a pausa volta" espera_frente PausaActivity 12
 sleep 6; toca "Abrir por 5 min"
 
@@ -73,7 +74,8 @@ verifica "a faixa pequena do feed não é barrada" espera_frente Falso 2
 adb shell am start -n $IG/.Reels >/dev/null; sleep 4
 verifica "o Reels em tela cheia é barrado" bash -c "adb logcat -d -s Central:I | grep -q 'barrado com.instagram.android'"
 verifica "e volta para o feed" espera_frente Falso 3
-adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; toca Freio; foto 8-freio-uso
+adb shell settings put secure accessibility_enabled 0; adb shell settings delete secure enabled_accessibility_services >/dev/null
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 3; toca Freio; foto 8-freio-uso
 fi
 
 echo "--- log antes de reiniciar"; adb logcat -d > "$OUT/logcat1.txt"
