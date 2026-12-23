@@ -5,7 +5,7 @@ PARTE=$4; OUT=${1:-saida}; mkdir -p "$OUT"; FALHAS=0; P=br.central.app; IG=com.i
 ok(){ echo "OK    $1" | tee -a "$OUT/resultado.txt"; }
 ruim(){ echo "FALHA $1" | tee -a "$OUT/resultado.txt"; FALHAS=$((FALHAS+1)); foto "falha-$FALHAS"; }
 foto(){ adb exec-out screencap -p > "$OUT/$1.png"; }
-tela(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml; }
+tela(){ adb shell "rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml" >>"$OUT/dump.txt" 2>&1; adb exec-out cat /sdcard/u.xml 2>/dev/null; }
 tem(){ for _ in $(seq "${2:-8}"); do tela | grep -qF "$1" && return 0; sleep 1; done; return 1; }
 toca(){ local b; for _ in 1 2 3 4 5; do b=$(tela | grep -oP "(text|content-desc)=\"$1\"[^>]*?bounds=\"\K[^\"]+" | head -1); [ -n "$b" ] && break; sleep 1; done
   [ -z "$b" ] && { ruim "não achei o botão '$1'"; return 1; }; read -r a c d e <<<"$(echo "$b" | tr -c '0-9\n' ' ')"; adb shell input tap $(((a+d)/2)) $(((c+e)/2)); sleep 1; }
@@ -17,7 +17,7 @@ hora(){ adb shell "su 0 date $1" >/dev/null; }
 
 adb root; adb wait-for-device; sleep 3
 adb shell settings put global auto_time 0; adb shell settings put system screen_off_timeout 600000
-adb shell "su 0 setprop persist.sys.timezone America/Sao_Paulo"; hora 010406002027.00
+adb shell "su 0 setprop persist.sys.timezone America/Sao_Paulo"; if [ "$PARTE" = alarmes ]; then hora 010406002027.00; else hora 010408202027.00; fi
 adb install -r "$2"; adb install -r "$3"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell dumpsys deviceidle whitelist +$P >/dev/null
@@ -37,8 +37,9 @@ toca "Adiar 10 min"; sleep 2
 verifica "soneca desliga o som" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
 hora 010406412027.30; sleep 4
-verifica "soneca toca de novo" espera_frente AlarmeActivity 15
-adb shell input keyevent 224; toca "Parar"
+# Com o celular em uso, o Android mostra o alarme como faixa no topo, não em tela cheia.
+verifica "soneca toca de novo" bash -c "adb shell dumpsys activity services $P | grep -q AlarmeService"
+adb shell cmd statusbar expand-notifications; sleep 2; foto 4b-alarme-em-uso; toca "Parar"; adb shell cmd statusbar collapse
 
 echo "--- aviso com Feito"
 adb shell am force-stop com.google.android.apps.nexuslauncher; adb shell input keyevent 3; hora 010407592027.55; sleep 12
@@ -51,7 +52,6 @@ adb shell am start -n $P/.MainActivity >/dev/null
 verifica "Feito na notificação marca a meta" tem "feito às" 8; foto 6-hoje-feito
 
 else
-hora 010408202027.00
 echo "--- freio"
 abre_ig(){ adb shell am start -n $IG/.Falso >/dev/null; }
 adb shell input keyevent 3; sleep 1; abre_ig
@@ -77,7 +77,8 @@ adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; toca Freio; foto 8-f
 fi
 
 echo "--- log antes de reiniciar"; adb logcat -d > "$OUT/logcat1.txt"
-grep -E " Central *: |FATAL|AndroidRuntime: |Background activity|BAL|ActivityTaskManager: START|force-stop|Force stopping|am_kill|Killing .*br.central" "$OUT/logcat1.txt" | grep -v "VM exiting\|START com.android.internal" | cut -c1-330 | tail -70
+grep -E " Central *: |FATAL|Background activity|BAL|ActivityTaskManager: START|force-stop|Force stopping|am_kill|Killing .*br.central" "$OUT/logcat1.txt" | grep -v "VM exiting\|START com.android.internal" | cut -c1-250 | tail -40
+sort "$OUT/dump.txt" | uniq -c
 adb shell dumpsys usagestats | grep -E "ACTIVITY_RESUMED" | tail -12
 echo "--- reinício"
 adb reboot; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done; sleep 25
