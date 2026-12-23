@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
     /** Sobe a cada volta para o app: as permissões são reconferidas. */
     private var volta by mutableIntStateOf(0)
 
-    override fun onResume() { super.onResume(); FreioService.ajustar(this); volta++ }
+    override fun onResume() { super.onResume(); FreioService.ajustar(this); Gastos.aoAbrir(this); volta++ }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -98,6 +98,7 @@ private fun Hoje(volta: Int, ajustes: () -> Unit) {
         Text(if (faltam == 1) "Uma permissão está desligada. Sem ela, parte do app não funciona." else "$faltam permissões estão desligadas. Sem elas, parte do app não funciona.", color = Cinza)
         Spacer(Modifier.height(12.dp)); Botao("Ver o que falta") { ajustes() }
     }
+    if (Gastos.ligado) CartaoGastos()
     val metas = Dados.config.itens.filter { it.meta && it.ativo && it.valeEm(hoje) }.sortedBy { it.hora }
     Cartao("Metas do dia") {
         if (metas.isEmpty()) Text("Nenhuma meta para hoje. Crie uma em Alarmes e marque \"é meta do dia\".", color = Cinza)
@@ -271,6 +272,7 @@ private fun Ajustes(volta: Int) {
         Text("Se o celular disser \"configuração restrita\", abra as informações do app, toque nos três pontos no alto e escolha \"Permitir configurações restritas\".", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Cinza)
         TextButton({ abrir(c, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}"))) }) { Text("Abrir informações do app") }
     }
+    LigarGastos()
     Cartao("Testar") {
         val teste = Item("teste", "Teste da Central", "Se você está lendo isto, os avisos funcionam.", LocalTime.now())
         Botao("Aviso agora", Modifier.fillMaxWidth(), cheio = false) { Agenda.avisar(c, teste, 0) }

@@ -7,3 +7,4 @@ local.properties
 *.pem
 /app/src/main/assets/config.json
 saida/
+/srv/

@@ -8,5 +8,6 @@ class CentralApp : Application() {
         Dados.iniciar(this)
         Agenda.canais(this)
         Agenda.reagendar(this)
+        Gastos.iniciar(this)
     }
 }

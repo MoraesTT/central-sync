@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Teste de ponta a ponta no emulador. Uso: teste-emulador.sh <saída> <apk da Central> <apk falso> alarmes|freio
+# Teste de ponta a ponta no emulador. Uso: teste-emulador.sh <saída> <apk da Central> <apk falso> alarmes|freio|gastos
 set -u
 PARTE=$4; OUT=${1:-saida}; mkdir -p "$OUT"; FALHAS=0; P=br.central.app; IG=com.instagram.android
 ok(){ echo "OK    $1" | tee -a "$OUT/resultado.txt"; }
@@ -18,6 +18,7 @@ hora(){ adb shell "su 0 date $1" >/dev/null; }
 adb root; adb wait-for-device; sleep 3
 adb shell settings put global auto_time 0; adb shell settings put system screen_off_timeout 600000
 adb shell "su 0 setprop persist.sys.timezone America/Sao_Paulo"; if [ "$PARTE" = alarmes ]; then hora 010406002027.00; fi
+if [ "$PARTE" = gastos ]; then hora 021010002027.00; node prova-gastos/gera.mjs srv 2027-02-10; python3 -m http.server 8099 --directory srv >/dev/null 2>&1 & fi
 adb install -r "$2"; adb install -r "$3"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell dumpsys deviceidle whitelist +$P >/dev/null
@@ -50,6 +51,35 @@ adb shell cmd statusbar expand-notifications; sleep 2; foto 5-aviso
 toca Feito; foto 5b-tocou; adb shell cmd statusbar collapse
 adb shell am start -n $P/.MainActivity >/dev/null
 verifica "Feito na notificação marca a meta" tem "feito às" 8; foto 6-hoje-feito
+
+elif [ "$PARTE" = gastos ]; then
+echo "--- ligar os gastos"
+aviso(){ for _ in $(seq 20); do adb shell dumpsys notification --noredact | grep -qF "$1" && return 0; sleep 1; done; return 1; }
+adb push srv/central-celular.json /sdcard/Download/central-celular.json
+toca Ajustes; adb shell input swipe 540 1800 540 500 300; sleep 1
+toca "Código"; adb shell input text ABCDEFGHJKMNPQRT; adb shell input keyevent 4; sleep 1; foto 9-codigo
+escolhe(){ toca "Escolher o arquivo"; sleep 3; foto "$1"; toca central-celular.json; }
+escolhe 10-arquivo
+verifica "código errado é recusado" tem "O código não confere" 15
+toca "ABCDEFGHJKMNPQRT"; adb shell input keyevent 123; adb shell input keyevent 67; adb shell input text S; adb shell input keyevent 4; sleep 1
+escolhe 10b-arquivo
+verifica "código certo liga os gastos" tem "Ligado. Os gastos chegam sozinhos" 20; foto 11-ligado
+verifica "arquivo de ligação é apagado" bash -c "! adb shell ls /sdcard/Download/ | grep -q central-celular"
+toca Hoje
+verifica "busca baixada, decifrada e calculada" tem "Mercado Açaí" 25; verifica "conta certa" tem "R$ 120" 3; foto 12-gastos
+verifica "avisa a faixa do limite" aviso "80% do limite de fevereiro"
+echo "--- compra nova com o app fechado"
+adb shell input keyevent 3; sleep 2; adb shell am kill $P; adb shell dumpsys jobscheduler $P | grep -m3 GastosJob
+node prova-gastos/gera.mjs srv 2027-02-10 300
+adb shell cmd jobscheduler run -f $P 71
+verifica "aviso de limite chega com o app fechado" aviso "Passou do limite de fevereiro"
+adb shell cmd statusbar expand-notifications; sleep 2; foto 13-aviso; adb shell cmd statusbar collapse
+adb shell am start -W -n $P/.MainActivity >/dev/null
+verifica "a compra nova aparece" tem "Compra Nova" 15; foto 14-estourado
+adb logcat -d > "$OUT/logcat.txt"; grep -E " Central *: |FATAL" "$OUT/logcat.txt" | cut -c1-250 | tail -30
+verifica "nada pessoal no log" bash -c "! grep -E 'Mercado A|Compra Nova|PRIVATE KEY' '$OUT/logcat.txt'"
+grep -A25 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -F "$P" && ruim "o app quebrou"
+echo "falhas: $FALHAS"; exit $((FALHAS>0))
 
 else
 echo "--- freio"

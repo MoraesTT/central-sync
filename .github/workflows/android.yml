@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { parte: [alarmes, freio] }
+      matrix: { parte: [alarmes, freio, gastos] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
