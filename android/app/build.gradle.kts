@@ -24,8 +24,8 @@ android {
     }
     buildTypes {
         release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) }
-        // O mesmo APK enxuto da release, assinado com a chave de teste e com a config de teste (src/teste).
-        create("teste") { initWith(getByName("release")); signingConfig = signingConfigs.getByName("debug") }
+        // O mesmo APK enxuto da release, assinado com a chave de teste e com a config de teste (src/prova).
+        create("prova") { initWith(getByName("release")); signingConfig = signingConfigs.getByName("debug") }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

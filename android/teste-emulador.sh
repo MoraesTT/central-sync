@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Teste de ponta a ponta no emulador: alarme, aviso, pausa e barreira do Reels.
+# Teste de ponta a ponta no emulador. Uso: teste-emulador.sh <saída> <apk da Central> <apk falso> alarmes|freio
 set -u
-OUT=${1:-saida}; mkdir -p "$OUT"; FALHAS=0; P=br.central.app; IG=com.instagram.android
+PARTE=$4; OUT=${1:-saida}; mkdir -p "$OUT"; FALHAS=0; P=br.central.app; IG=com.instagram.android
 ok(){ echo "OK    $1" | tee -a "$OUT/resultado.txt"; }
 ruim(){ echo "FALHA $1" | tee -a "$OUT/resultado.txt"; FALHAS=$((FALHAS+1)); foto "falha-$FALHAS"; }
 foto(){ adb exec-out screencap -p > "$OUT/$1.png"; }
@@ -24,6 +24,7 @@ adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_AL
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity >/dev/null
 verifica "abre na tela Hoje" tem "Metas do dia" 25; foto 1-hoje
+if [ "$PARTE" = alarmes ]; then
 for a in Alarmes Freio Ajustes; do toca $a && foto "2-$a"; done
 toca Alarmes; toca Novo; sleep 2; foto 3-novo-alarme; adb shell input keyevent 4; sleep 1
 
@@ -49,6 +50,8 @@ toca Feito; foto 5b-tocou; adb shell cmd statusbar collapse
 adb shell am start -n $P/.MainActivity >/dev/null
 verifica "Feito na notificação marca a meta" tem "feito às" 8; foto 6-hoje-feito
 
+else
+hora 010408202027.00
 echo "--- freio"
 abre_ig(){ adb shell am start -n $IG/.Falso >/dev/null; }
 adb shell input keyevent 3; sleep 1; abre_ig
@@ -71,6 +74,7 @@ adb shell am start -n $IG/.Reels >/dev/null; sleep 4
 verifica "o Reels em tela cheia é barrado" bash -c "adb logcat -d -s Central:I | grep -q 'barrado com.instagram.android'"
 verifica "e volta para o feed" espera_frente Falso 3
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; toca Freio; foto 8-freio-uso
+fi
 
 echo "--- reinício"
 adb reboot; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done; sleep 25
