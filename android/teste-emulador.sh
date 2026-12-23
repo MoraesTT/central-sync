@@ -18,7 +18,7 @@ hora(){ adb shell "su 0 date $1" >/dev/null; }
 adb root; adb wait-for-device; sleep 3
 adb shell settings put global auto_time 0; adb shell settings put system screen_off_timeout 600000
 adb shell "su 0 setprop persist.sys.timezone America/Sao_Paulo"; if [ "$PARTE" = alarmes ]; then hora 010406002027.00; fi
-if [ "$PARTE" = gastos ]; then hora 021010002027.00; node prova-gastos/gera.mjs srv 2027-02-10; python3 -m http.server 8099 --directory srv >/dev/null 2>&1 & fi
+if [ "$PARTE" = gastos ]; then hora @1802264400; node prova-gastos/gera.mjs srv 2027-02-10; python3 -m http.server 8099 --directory srv </dev/null >/dev/null 2>&1 & trap "kill $!" EXIT; fi
 adb install -r "$2"; adb install -r "$3"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell dumpsys deviceidle whitelist +$P >/dev/null
@@ -64,6 +64,7 @@ verifica "código errado é recusado" tem "O código não confere" 15
 toca "ABCDEFGHJKMNPQRT"; adb shell input keyevent 123; adb shell input keyevent 67; adb shell input text S; adb shell input keyevent 4; sleep 1
 escolhe 10b-arquivo
 verifica "código certo liga os gastos" tem "Ligado. Os gastos chegam sozinhos" 20; foto 11-ligado
+[ $FALHAS -gt 0 ] && { adb logcat -d | grep " Central *: "; echo "falhas: $FALHAS"; exit 1; }
 verifica "arquivo de ligação é apagado" bash -c "! adb shell ls /sdcard/Download/ | grep -q central-celular"
 toca Hoje
 verifica "busca baixada, decifrada e calculada" tem "Mercado Açaí" 25; verifica "conta certa" tem "R$ 120" 3; foto 12-gastos

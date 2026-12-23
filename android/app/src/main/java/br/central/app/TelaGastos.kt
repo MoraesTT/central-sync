@@ -1,5 +1,8 @@
 package br.central.app
 
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -38,12 +41,18 @@ fun CartaoGastos() {
     }
 }
 
+/** Já abre na pasta Downloads, onde a Central deixa o arquivo. */
+private class DoDownloads : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>) =
+        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"))
+}
+
 @Composable
 fun LigarGastos() {
     val c = LocalContext.current
     var codigo by remember { mutableStateOf("") }
     var aviso by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
-    val escolher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) Gastos.importar(c, uri, codigo) { ok, t -> aviso = ok to t; if (ok) codigo = "" } }
+    val escolher = rememberLauncherForActivityResult(DoDownloads()) { uri -> if (uri != null) Gastos.importar(c, uri, codigo) { ok, t -> aviso = ok to t; if (ok) codigo = "" } }
     Cartao("Gastos do Open Finance") {
         if (Gastos.ligado) {
             Text("Ligado. Os gastos chegam sozinhos, mesmo com o app fechado.", color = Verde)
