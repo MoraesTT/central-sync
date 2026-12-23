@@ -44,8 +44,8 @@ object Agenda {
         }
     }
 
-    fun abrirApp(c: Context): PendingIntent =
-        PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    fun abrirApp(c: Context, aba: String = "hoje"): PendingIntent =
+        PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java).setAction("aba:$aba").putExtra("aba", aba), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /** Marca a próxima vez de cada item e cancela o que foi desligado ou apagado. */
     fun reagendar(c: Context) {

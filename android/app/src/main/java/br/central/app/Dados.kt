@@ -29,6 +29,7 @@ object Dados {
         p = app.getSharedPreferences("central", Context.MODE_PRIVATE)
         val salvo = p.getString("config", null)
         config = Json.ler(salvo ?: inicial())
+        if (salvo != null) Json.ler(inicial()).let { if (it.versao > config.versao) { config = Json.juntar(config, it); p.edit().putString("config", Json.gravar(config)).apply() } }
         if (salvo == null) p.edit().putString("config", Json.gravar(config)).apply()
     }
 
@@ -53,6 +54,9 @@ object Dados {
     }
 
     // freio
+    fun confirmar(nome: String) { p.edit().putBoolean("ok:$nome", true).apply(); versao++ }
+    fun confirmado(nome: String) = p.getBoolean("ok:$nome", false)
+
     fun uso(pkg: String, d: LocalDate = LocalDate.now()) = p.getLong("uso:$d:$pkg", 0)
     fun somarUso(pkg: String, seg: Long) { p.edit().putLong("uso:${LocalDate.now()}:$pkg", uso(pkg) + seg).apply(); versao++ }
     fun conta(nome: String, d: LocalDate = LocalDate.now()) = p.getInt("n:$d:$nome", 0)
@@ -60,5 +64,16 @@ object Dados {
 
     fun liberadoAte(pkg: String): LocalDateTime? =
         p.getLong("lib:$pkg", 0).takeIf { it > 0 }?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) }
+    /** Por que o freio está trancado agora, olhando os apps da lista. null = dá para mexer nos ajustes dele. */
+    fun trancado(): Motivo? {
+        val f = config.freio; val agora = LocalDateTime.now()
+        return f.apps.firstNotNullOfOrNull { a -> Regras.decidir(f, a.pkg, agora, uso(a.pkg), null, Estudos.estudando(), Estudos.minutosHoje())?.takeIf { it.tranca } }
+    }
+    val pedidoEm: Long get() = p.getLong("destranca", 0)
+    /** Pedir para mexer: abre daqui a 10 min, por 5 min. A vontade costuma passar antes. */
+    fun pedirDestranca() { p.edit().putLong("destranca", System.currentTimeMillis()).apply(); versao++ }
+    fun faltaDestrancar(): Long = pedidoEm + Regras.DESTRANCA_ESPERA * 60_000 - System.currentTimeMillis()
+    fun destrancado(): Boolean = pedidoEm > 0 && faltaDestrancar() in -Regras.DESTRANCA_DURA * 60_000..0
+
     fun liberar(pkg: String, min: Int) = p.edit().putLong("lib:$pkg", System.currentTimeMillis() + min * 60_000L).apply()
 }

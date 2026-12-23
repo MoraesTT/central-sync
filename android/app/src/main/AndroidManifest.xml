@@ -33,6 +33,7 @@
         <activity android:name=".PausaActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleInstance" android:taskAffinity="br.central.app.pausa" />
         <receiver android:name=".DisparoReceiver" android:exported="false" />
         <receiver android:name=".AcaoReceiver" android:exported="false" />
+        <receiver android:name=".FimDoBlocoReceiver" android:exported="false" />
         <receiver android:name=".SistemaReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

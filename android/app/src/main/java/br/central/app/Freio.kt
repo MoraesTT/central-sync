@@ -93,7 +93,7 @@ class FreioService : Service() {
         if (novo != naTela) { descarregar(); naTela = novo } else if (vigiado(naTela)) { acumulado += passou; if (acumulado >= 5000) descarregar() }
         if (!vigiado(naTela)) return
         val f = Dados.config.freio
-        val m = Regras.decidir(f, naTela, LocalDateTime.now(), Dados.uso(naTela) + acumulado / 1000, Dados.liberadoAte(naTela)) ?: return
+        val m = Regras.decidir(f, naTela, LocalDateTime.now(), Dados.uso(naTela) + acumulado / 1000, Dados.liberadoAte(naTela), Estudos.estudando(), Estudos.minutosHoje()) ?: return
         if (t - pausaEm < 2500 || !Permissoes.sobrepor(this)) return
         pausaEm = t
         Log.i("Central", "pausa $naTela $m")
@@ -130,6 +130,12 @@ class PausaActivity : ComponentActivity() {
         finish()
     }
 
+    private fun estudar() {
+        if (!resolvido) { resolvido = true; Dados.contar("desistiu") }
+        startActivity(Intent(this, MainActivity::class.java).setAction("aba:estudo").putExtra("aba", "estudo").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
+    }
+
     private fun abrir(pkg: String) {
         resolvido = true
         Dados.liberar(pkg, Dados.config.freio.sessao); Dados.contar("abriu")
@@ -145,10 +151,11 @@ class PausaActivity : ComponentActivity() {
             val f = Dados.config.freio
             val app = f.apps.firstOrNull { it.pkg == pkg }
             val nome = app?.nome ?: pkg
-            var falta by remember(pedido) { mutableIntStateOf(Regras.espera(f, motivo)) }
+            var falta by remember(pedido) { mutableIntStateOf(f.espera) }
             // A contagem só anda com esta tela aberta.
             LaunchedEffect(pedido) { while (falta > 0) { delay(1000); if (hasWindowFocus()) falta-- } }
             val frase = remember(pedido) { Dados.config.frases.randomOrNull() ?: "O que você ia fazer antes de pegar o celular?" }
+            val fim = remember(pedido) { Regras.fimDaJanela(f, LocalDateTime.now()) }
             Tema {
                 BackHandler { desistir() }
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -157,16 +164,29 @@ class PausaActivity : ComponentActivity() {
                         when (motivo) {
                             Motivo.ENTRADA -> "$nome, de novo?"
                             Motivo.LIMITE -> "Acabou o $nome de hoje"
-                            Motivo.HORARIO -> "Agora não é hora de $nome"
+                            Motivo.HORARIO -> "$nome trancado"
+                            Motivo.ESTUDANDO -> "Você está estudando"
+                            Motivo.ANTES -> "Primeiro o estudo"
                         }, fontSize = 34.sp, lineHeight = 40.sp, fontFamily = Fell, color = Osso, textAlign = TextAlign.Center,
                     )
-                    Text(frase, Modifier.padding(top = 18.dp), fontSize = 18.sp, lineHeight = 26.sp, color = Cinza, textAlign = TextAlign.Center)
-                    Text("Hoje: ${minutos(Dados.uso(pkg))} de ${app?.limite ?: 0} min", Modifier.padding(top = 26.dp), color = Osso)
+                    Text(
+                        when (motivo) {
+                            Motivo.ENTRADA -> frase
+                            Motivo.LIMITE -> "Foram ${minutos(Dados.uso(pkg))} minutos. Abre de novo amanhã."
+                            Motivo.HORARIO -> "Abre às ${fim?.toLocalTime() ?: ""}. $frase"
+                            Motivo.ESTUDANDO -> Estudos.bloco?.let { "${it.materia}: faltam ${((it.fim - System.currentTimeMillis()) / 60_000 + 1).coerceAtLeast(1)} min. O $nome espera." } ?: frase
+                            Motivo.ANTES -> "Você estudou ${Estudos.minutosHoje()} min hoje. O $nome abre com ${f.antesMin}."
+                        }, Modifier.padding(top = 18.dp), fontSize = 18.sp, lineHeight = 26.sp, color = Cinza, textAlign = TextAlign.Center,
+                    )
+                    if (motivo == Motivo.ENTRADA) Text("Hoje: ${minutos(Dados.uso(pkg))} de ${app?.limite ?: 0} min", Modifier.padding(top = 26.dp), color = Osso)
                     Spacer(Modifier.weight(1f))
-                    Botao("Sair", Modifier.fillMaxWidth()) { desistir() }
-                    Spacer(Modifier.height(12.dp))
-                    if (falta > 0) Text("Dá para abrir em $falta s", Modifier.padding(vertical = 14.dp), color = Cinza)
-                    else Botao("Abrir por ${f.sessao} min", Modifier.fillMaxWidth(), cheio = false) { abrir(pkg) }
+                    if (motivo == Motivo.ANTES) { Botao("Estudar agora", Modifier.fillMaxWidth()) { estudar() }; Spacer(Modifier.height(12.dp)) }
+                    Botao("Sair", Modifier.fillMaxWidth(), cheio = motivo != Motivo.ANTES) { desistir() }
+                    if (motivo == Motivo.ENTRADA) {
+                        Spacer(Modifier.height(12.dp))
+                        if (falta > 0) Text("Dá para abrir em $falta s", Modifier.padding(vertical = 14.dp), color = Cinza)
+                        else Botao("Abrir por ${f.sessao} min", Modifier.fillMaxWidth(), cheio = false) { abrir(pkg) }
+                    }
                 }
             }
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Teste de ponta a ponta no emulador. Uso: teste-emulador.sh <saída> <apk da Central> <apk falso> alarmes|freio|gastos
+# Teste de ponta a ponta no emulador. Uso: teste-emulador.sh <saída> <apk da Central> <apk falso> alarmes|freio|gastos|estudo
 set -u
 PARTE=$4; OUT=${1:-saida}; mkdir -p "$OUT"; FALHAS=0; P=br.central.app; IG=com.instagram.android
 ok(){ echo "OK    $1" | tee -a "$OUT/resultado.txt"; }
@@ -26,7 +26,7 @@ adb logcat -c
 adb shell am start -W -n $P/.MainActivity >/dev/null
 verifica "abre na tela Hoje" tem "Metas do dia" 25; foto 1-hoje
 if [ "$PARTE" = alarmes ]; then
-for a in Alarmes Freio Ajustes; do toca $a && foto "2-$a"; done
+for a in Estudo Freio Alarmes Ajustes; do toca $a && foto "2-$a"; done
 toca Alarmes; toca Novo; sleep 2; foto 3-novo-alarme; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1; toca Hoje
 
 echo "--- alarme com a tela apagada"
@@ -80,6 +80,29 @@ verifica "a compra nova aparece" tem "Compra Nova" 15; foto 14-estourado
 adb logcat -d > "$OUT/logcat.txt"; grep -E " Central *: |FATAL" "$OUT/logcat.txt" | cut -c1-250 | tail -30
 verifica "nada pessoal no log" bash -c "! grep -E 'Mercado A|Compra Nova|PRIVATE KEY' '$OUT/logcat.txt'"
 grep -A25 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -F "$P" && ruim "o app quebrou"
+echo "falhas: $FALHAS"; exit $((FALHAS>0))
+
+elif [ "$PARTE" = estudo ]; then
+echo "--- estudo"
+abre_ig(){ adb shell am start -n $IG/.Falso >/dev/null; }
+pula(){ adb shell "su 0 date @$(( $(adb shell date +%s | tr -d "\r") + $1 ))" >/dev/null; }
+toca Estudo; verifica "sugere a matéria que mais vale" tem "Vale 10 questões na prova"; foto 20-estudo
+toca "25 min"; toca "Começar"; sleep 2; foto 21-bloco
+abre_ig; verifica "estudando, o Instagram fica trancado" espera_frente PausaActivity 12; sleep 7; foto 22-trancado
+verifica "sem botão de abrir" bash -c "! adb shell 'uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml' | grep -q 'Abrir por'"
+toca Sair
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 1; toca Freio
+verifica "regras do freio também trancam" tem "As regras também estão trancadas" 5; foto 23-freio-trancado
+adb shell input keyevent 3; pula 1510; sleep 6
+verifica "avisa o fim do bloco" bash -c "adb shell dumpsys notification --noredact | grep -q 'Bloco de 25 min feito'"
+adb shell am start -n $P/.MainActivity >/dev/null; sleep 1; toca Hoje; toca "Registrar o bloco"
+toca "Questões"; adb shell input text 20; toca "Acertos"; adb shell input text 11; toca "O que você errou"; adb shell input text regra; adb shell input keyevent 4; sleep 1; foto 24-registro
+toca Salvar; sleep 1; verifica "nota da matéria aparece" tem "25 min de 14 h" 5; foto 25-depois
+adb shell input swipe 540 1700 540 500 300; sleep 1; foto 26-prova
+verifica "acerto calculado" tem "55%" 4
+toca Hoje; verifica "a meta marca sozinha" tem "feito às" 5; foto 27-hoje
+abre_ig; verifica "depois do bloco volta a pausa normal" espera_frente PausaActivity 12; sleep 7; verifica "com botão de abrir" tem "Abrir por 5 min" 4
+adb logcat -d > "$OUT/logcat.txt"; grep -A25 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -A12 -F "$P" && ruim "o app quebrou"
 echo "falhas: $FALHAS"; exit $((FALHAS>0))
 
 else

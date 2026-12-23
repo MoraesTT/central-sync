@@ -20,10 +20,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -39,21 +42,28 @@ class MainActivity : ComponentActivity() {
     /** Sobe a cada volta para o app: as permissões são reconferidas. */
     private var volta by mutableIntStateOf(0)
 
+    private var aba by mutableStateOf(Aba.HOJE)
+
+    private fun lerAba(i: Intent) { i.getStringExtra("aba")?.let { n -> Aba.entries.firstOrNull { it.name.equals(n, true) } }?.let { aba = it }; i.removeExtra("aba") }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); lerAba(i) }
+
     override fun onResume() { super.onResume(); FreioService.ajustar(this); Gastos.aoAbrir(this); volta++ }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        lerAba(intent)
         setContent {
             Tema {
-                var aba by remember { mutableIntStateOf(0) }
                 var editando by remember { mutableStateOf<Item?>(null) }
-                BackHandler(aba != 0) { aba = 0 }
+                BackHandler(aba != Aba.HOJE) { aba = Aba.HOJE }
                 Scaffold(
                     containerColor = Fundo,
                     bottomBar = {
                         NavigationBar(containerColor = Painel) {
-                            listOf("Hoje", "Alarmes", "Freio", "Ajustes").forEachIndexed { i, t ->
-                                NavigationBarItem(aba == i, { aba = i }, icon = { Text(t, fontSize = 15.sp, maxLines = 1) }, colors = NavigationBarItemDefaults.colors(indicatorColor = Linha))
+                            Aba.entries.forEach { a ->
+                                NavigationBarItem(aba == a, { aba = a }, icon = { Icon(a.icone, null) }, label = { Text(a.nome, fontSize = 12.sp, maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(indicatorColor = Linha, selectedIconColor = Osso, selectedTextColor = Osso, unselectedIconColor = Cinza, unselectedTextColor = Cinza))
                             }
                         }
                     },
@@ -61,10 +71,11 @@ class MainActivity : ComponentActivity() {
                     key(aba) {
                         Column(Modifier.padding(p).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 20.dp)) {
                             when (aba) {
-                                0 -> Hoje(volta) { aba = 3 }
-                                1 -> Alarmes { editando = it }
-                                2 -> TelaFreio(volta) { aba = 3 }
-                                3 -> Ajustes(volta)
+                                Aba.HOJE -> Hoje(volta, { aba = Aba.ESTUDO }) { aba = Aba.AJUSTES }
+                                Aba.ESTUDO -> TelaEstudo()
+                                Aba.FREIO -> TelaFreio(volta) { aba = Aba.AJUSTES }
+                                Aba.ALARMES -> Alarmes { editando = it }
+                                Aba.AJUSTES -> Ajustes(volta)
                             }
                         }
                     }
@@ -75,19 +86,23 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+enum class Aba(val nome: String, val icone: ImageVector) {
+    HOJE("Hoje", Icons.Default.Home), ESTUDO("Estudo", Icons.Default.Create), FREIO("Freio", Icons.Default.Lock), ALARMES("Alarmes", Icons.Default.Notifications), AJUSTES("Ajustes", Icons.Default.Settings)
+}
+
 private val BR = Locale("pt", "BR")
-private val NOMES = listOf("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
-private fun dias(d: Set<Int>) = when {
+val NOMES = listOf("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+fun dias(d: Set<Int>) = when {
     d.isEmpty() || d.size == 7 -> "todo dia"
     d == setOf(1, 2, 3, 4, 5) -> "seg a sex"
     else -> d.sorted().joinToString(", ") { NOMES[it - 1] }
 }
 
 @Composable
-private fun Titulo(t: String) = Text(t, Modifier.padding(bottom = 16.dp), fontFamily = Fell, fontSize = 34.sp, lineHeight = 38.sp)
+fun Titulo(t: String) = Text(t, Modifier.padding(bottom = 16.dp), fontFamily = Fell, fontSize = 34.sp, lineHeight = 38.sp)
 
 @Composable
-private fun Hoje(volta: Int, ajustes: () -> Unit) {
+private fun Hoje(volta: Int, estudar: () -> Unit, ajustes: () -> Unit) {
     val c = LocalContext.current
     Dados.versao
     val hoje = remember(volta) { LocalDate.now() }
@@ -98,7 +113,7 @@ private fun Hoje(volta: Int, ajustes: () -> Unit) {
         Text(if (faltam == 1) "Uma permissão está desligada. Sem ela, parte do app não funciona." else "$faltam permissões estão desligadas. Sem elas, parte do app não funciona.", color = Cinza)
         Spacer(Modifier.height(12.dp)); Botao("Ver o que falta") { ajustes() }
     }
-    if (Gastos.ligado) CartaoGastos()
+    CartaoEstudo(estudar)
     val metas = Dados.config.itens.filter { it.meta && it.ativo && it.valeEm(hoje) }.sortedBy { it.hora }
     Cartao("Metas do dia") {
         if (metas.isEmpty()) Text("Nenhuma meta para hoje. Crie uma em Alarmes e marque \"é meta do dia\".", color = Cinza)
@@ -117,12 +132,13 @@ private fun Hoje(volta: Int, ajustes: () -> Unit) {
         }
     }
     val f = Dados.config.freio
-    if (f.ligado) Cartao("Freio hoje") { ResumoFreio(f) }
+    Cartao("Freio hoje") { if (f.ligado) ResumoFreio(f) else Text("O freio está desligado.", color = Vermelho) }
+    if (Gastos.ligado) CartaoGastos()
     if (Dados.config.link.isNotBlank()) Botao("Abrir a Central completa", Modifier.fillMaxWidth(), cheio = false) { abrir(c, Intent(Intent.ACTION_VIEW, Uri.parse(Dados.config.link))) }
 }
 
 @Composable
-private fun ResumoFreio(f: Freio) {
+fun ResumoFreio(f: Freio) {
     f.apps.filter { it.ativo }.forEach { a ->
         val uso = Dados.uso(a.pkg); val r = if (a.limite > 0) (uso / 60f / a.limite).coerceIn(0f, 1f) else 1f
         Row(Modifier.padding(top = 6.dp)) { Text(a.nome, Modifier.weight(1f)); Text("${minutos(uso)} de ${a.limite} min", color = Cinza) }
@@ -186,61 +202,48 @@ private fun Editor(i: Item, fechar: () -> Unit) {
 }
 
 @Composable
-private fun Chave(t: String, sub: String?, v: Boolean, mudar: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+fun Chave(t: String, sub: String?, v: Boolean, ativo: Boolean = true, mudar: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 10.dp)) { Text(t, fontSize = 16.sp); if (sub != null) Text(sub, fontSize = 14.sp, color = Cinza) }
-    Switch(v, mudar)
+    Switch(v, mudar, enabled = ativo)
 }
 
 @Composable
-private fun Passo(t: String, v: Int, passo: Int, faixa: IntRange, un: String, mudar: (Int) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+fun Passo(t: String, v: Int, passo: Int, faixa: IntRange, un: String, ativo: Boolean = true, mudar: (Int) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Text(t, Modifier.weight(1f))
-    TextButton({ mudar((v - passo).coerceIn(faixa)) }) { Text("−", fontSize = 22.sp) }
+    TextButton({ mudar((v - passo).coerceIn(faixa)) }, enabled = ativo) { Text("−", fontSize = 22.sp) }
     Text("$v $un")
-    TextButton({ mudar((v + passo).coerceIn(faixa)) }) { Text("+", fontSize = 22.sp) }
+    TextButton({ mudar((v + passo).coerceIn(faixa)) }, enabled = ativo) { Text("+", fontSize = 22.sp) }
 }
 
-@Composable
-private fun TelaFreio(volta: Int, ajustes: () -> Unit) {
-    val c = LocalContext.current
-    Dados.versao
-    val f = Dados.config.freio
-    fun mudar(g: (Freio) -> Freio) { Dados.mudar { it.copy(freio = g(it.freio)) }; FreioService.ajustar(c) }
-    Titulo("Freio")
-    if (!remember(volta) { Permissoes.freio(c) }) Cartao { Text("O freio ainda não funciona: faltam permissões.", color = Ambar); Spacer(Modifier.height(10.dp)); Botao("Liberar") { ajustes() } }
-    Cartao {
-        Chave("Freio ligado", "Ao abrir um app da lista, vem uma pausa antes.", f.ligado) { v -> mudar { it.copy(ligado = v) } }
-        if (BuildConfig.TEM_BARREIRA) Chave("Barrar só o Reels e o Shorts", "Sai do vídeo curto sozinho e deixa o resto do app.", f.barrarReels) { v -> mudar { it.copy(barrarReels = v) } }
-        Passo("Pausa antes de abrir", f.espera, 5, 5..60, "s") { v -> mudar { it.copy(espera = v) } }
-        Passo("Tempo por abertura", f.sessao, 5, 5..30, "min") { v -> mudar { it.copy(sessao = v) } }
-    }
-    Cartao("Hoje") { ResumoFreio(f) }
-    Cartao("Apps e limite por dia") {
-        f.apps.forEach { a ->
-            Chave(a.nome, null, a.ativo) { v -> mudar { x -> x.copy(apps = x.apps.map { if (it.pkg == a.pkg) it.copy(ativo = v) else it }) } }
-            if (a.ativo) Passo("Limite", a.limite, 5, 5..180, "min") { v -> mudar { x -> x.copy(apps = x.apps.map { if (it.pkg == a.pkg) it.copy(limite = v) else it }) } }
-        }
-    }
-    Cartao("Horários sem rede social") {
-        f.janelas.forEachIndexed { k, j -> Chave(j.nome, "${j.de} às ${j.ate}, ${dias(j.dias)}", j.ativo) { v -> mudar { x -> x.copy(janelas = x.janelas.mapIndexed { n, y -> if (n == k) y.copy(ativo = v) else y }) } } }
-        Text("Nesses horários, ou depois do limite, a pausa sobe para ${Regras.ESPERA_LONGA} segundos.", Modifier.padding(top = 6.dp), fontSize = 14.sp, color = Cinza)
-    }
+class Pendencia(val nome: String, val porque: String, val ok: Boolean, val confirmar: String? = null, val abrir: () -> Unit)
+
+/** Quando o aparelho não deixa ler a chave, vale a palavra da pessoa. */
+private fun doXiaomi(c: Context, nome: String, porque: String, op: Int, abrir: () -> Unit): Pendencia {
+    val v = Xiaomi.ligada(c, op); val chave = "xiaomi:$op"
+    return Pendencia(nome, porque, v ?: Dados.confirmado(chave), if (v == null) chave else null, abrir)
 }
 
-class Pendencia(val nome: String, val porque: String, val ok: Boolean, val abrir: () -> Unit)
-
-private fun abrir(c: Context, i: Intent) = try { c.startActivity(i) } catch (e: Exception) { Toast.makeText(c, "Não consegui abrir essa tela neste celular.", Toast.LENGTH_LONG).show() }
+fun abrir(c: Context, i: Intent) = try { c.startActivity(i) } catch (e: Exception) { Toast.makeText(c, "Não consegui abrir essa tela neste celular.", Toast.LENGTH_LONG).show() }
 
 @SuppressLint("BatteryLife")
 fun pendencias(c: Context, pedirAviso: () -> Unit = {}): List<Pendencia> {
     val nm = c.getSystemService(NotificationManager::class.java)
     val pacote = Uri.parse("package:${c.packageName}")
     return buildList {
-        add(Pendencia("Notificações", "Avisos e metas.", nm.areNotificationsEnabled(), pedirAviso))
+        add(Pendencia("Notificações", "Avisos e metas.", nm.areNotificationsEnabled(), abrir = pedirAviso))
         if (Build.VERSION.SDK_INT in 31..32) add(Pendencia("Alarmes exatos", "Tocar na hora certa.", Agenda.podeExato(c)) { abrir(c, Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pacote)) })
         if (Build.VERSION.SDK_INT >= 34) add(Pendencia("Alarme em tela cheia", "Aparecer com o celular bloqueado.", nm.canUseFullScreenIntent()) { abrir(c, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pacote)) })
         add(Pendencia("Sem economia de bateria", "O sistema não derruba o app.", c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)) { abrir(c, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pacote)) })
+        if (Xiaomi.eh) {
+            add(doXiaomi(c, "Mostrar na tela de bloqueio", "Para o alarme aparecer com o celular bloqueado.", Xiaomi.BLOQUEADA) { abrir(c, Xiaomi.permissoes(c)) })
+            add(doXiaomi(c, "Início automático", "Para o app voltar sozinho. O celular pode desligar isto a cada atualização.", Xiaomi.INICIO) { abrir(c, Xiaomi.inicio()) })
+        }
         if (Dados.config.freio.ligado) {
             add(Pendencia("Acesso ao uso", "Saber quando o Instagram abre.", Permissoes.uso(c)) { abrir(c, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
+            if (Xiaomi.eh) {
+                val per = { abrir(c, Xiaomi.permissoes(c)) }
+                add(doXiaomi(c, "Janelas em segundo plano", "Sem isto a pausa não abre. A chave se chama \"Abrir novas janelas enquanto executa em segundo plano\".", Xiaomi.JANELAS, per))
+            }
             add(Pendencia("Aparecer sobre outros apps", "Mostrar a pausa.", Permissoes.sobrepor(c)) { abrir(c, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pacote)) })
             if (BuildConfig.TEM_BARREIRA && Dados.config.freio.barrarReels) add(Pendencia("Acessibilidade", "Reconhecer a tela do Reels. O app lê só Instagram e YouTube.", Barreira.ligada(c)) { abrir(c, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         }
@@ -266,10 +269,16 @@ private fun Ajustes(volta: Int) {
         lista.forEach { p ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 10.dp)) { Text(p.nome, fontSize = 16.sp); Text(p.porque, fontSize = 14.sp, color = Cinza) }
-                if (p.ok) Text("ok", color = Verde) else Botao("Liberar", cheio = false) { p.abrir() }
+                if (p.ok) Text("ok", color = Verde) else Column(horizontalAlignment = Alignment.End) {
+                    Botao("Liberar", cheio = false) { p.abrir() }
+                    p.confirmar?.let { k -> TextButton({ Dados.confirmar(k); rodada++ }) { Text("Já liberei") } }
+                }
             }
         }
-        Text("Se o celular disser \"configuração restrita\", abra as informações do app, toque nos três pontos no alto e escolha \"Permitir configurações restritas\".", Modifier.padding(top = 10.dp), fontSize = 14.sp, color = Cinza)
+        if (lista.any { !it.ok && it.nome in setOf("Acesso ao uso", "Acessibilidade") }) {
+            Text("Apareceu \"Acesso negado\"?", Modifier.padding(top = 12.dp), color = Ambar)
+            Text("É uma trava do Android para apps instalados por fora da loja. Para abrir:\n1. Toque em Liberar e veja a mensagem de acesso negado. Isso faz a opção existir.\n2. Volte aqui e toque em Abrir informações do app.\n3. Toque nos três pontos no alto e em \"Permitir configurações restritas\".\n4. Volte e toque em Liberar de novo.", Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 21.sp, color = Cinza)
+        }
         TextButton({ abrir(c, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}"))) }) { Text("Abrir informações do app") }
     }
     LigarGastos()

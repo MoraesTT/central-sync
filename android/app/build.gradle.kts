@@ -11,8 +11,8 @@ android {
         applicationId = "br.central.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
         // Arquivo público e cifrado; só abre com a chave importada no aparelho.
         buildConfigField("String", "DADOS_URL", "\"https://raw.githubusercontent.com/MoraesTT/central-sync/dados/inbox.enc.json\"")
     }
@@ -22,7 +22,7 @@ android {
         create("simples") { dimension = "reels"; buildConfigField("boolean", "TEM_BARREIRA", "false") }
         // Usa serviço de acessibilidade para sair só da tela do Reels/Shorts. No Brasil o Play Protect
         // bloqueia esse tipo de APK baixado no celular: instala por adb. Versão maior = atualiza a simples.
-        create("completo") { dimension = "reels"; versionCode = 1002; versionNameSuffix = "-reels"; buildConfigField("boolean", "TEM_BARREIRA", "true") }
+        create("completo") { dimension = "reels"; versionCode = 1003; versionNameSuffix = "-reels"; buildConfigField("boolean", "TEM_BARREIRA", "true") }
     }
     buildTypes {
         release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) }
@@ -41,6 +41,7 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
     testImplementation("junit:junit:4.13.2")
