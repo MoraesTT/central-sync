@@ -76,11 +76,14 @@ verifica "e volta para o feed" espera_frente Falso 3
 adb shell am start -n $P/.MainActivity >/dev/null; sleep 2; toca Freio; foto 8-freio-uso
 fi
 
+echo "--- log antes de reiniciar"; adb logcat -d > "$OUT/logcat1.txt"
+grep -E " Central *: |FATAL|AndroidRuntime: |Background activity|BAL|ActivityTaskManager: START|force-stop|Force stopping|am_kill|Killing .*br.central" "$OUT/logcat1.txt" | grep -v "VM exiting\|START com.android.internal" | cut -c1-330 | tail -70
+adb shell dumpsys usagestats | grep -E "ACTIVITY_RESUMED" | tail -12
 echo "--- reinício"
 adb reboot; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done; sleep 25
 adb root >/dev/null; sleep 3
 verifica "alarmes voltam depois de reiniciar" bash -c "adb shell dumpsys alarm | grep -q 'item:acordar'"
 verifica "freio volta depois de reiniciar" bash -c "adb shell dumpsys activity services $P | grep -q FreioService"
-adb logcat -d > "$OUT/logcat.txt"; grep -A25 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -A25 "$P" && ruim "o app quebrou"
-echo "--- log do app"; grep -E " Central *:|br.central.app|AndroidRuntime" "$OUT/logcat.txt" | grep -vE "appops|PackageManager|dex2oat" | tail -90
+adb logcat -d > "$OUT/logcat.txt"
+grep -h -A25 'FATAL EXCEPTION' "$OUT"/logcat*.txt | grep -F "$P" && ruim "o app quebrou"
 echo "falhas: $FALHAS"; exit $((FALHAS>0))

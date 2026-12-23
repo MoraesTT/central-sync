@@ -61,5 +61,6 @@ jobs:
         if: always()
         working-directory: android
         run: |
+          sudo apt-get install -yq imagemagick >/dev/null
           for f in saida/*.png; do [ -s "$f" ] && convert "$f" -resize 400x -quality 70 "${f%.png}.jpg"; done
           for f in saida/*.jpg; do echo "@@INI $(basename $f)"; base64 -w 2000 "$f"; echo "@@FIM"; done
