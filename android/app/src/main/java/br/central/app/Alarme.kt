@@ -6,8 +6,11 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -35,6 +38,7 @@ import java.time.temporal.ChronoUnit
 /** Toca em volume de alarme até a pessoa parar ou adiar (no máximo 10 min; depois adia sozinho). */
 class AlarmeService : Service() {
     private var som: MediaPlayer? = null
+    private var bipe: ToneGenerator? = null
     private var trava: PowerManager.WakeLock? = null
     private val h = Handler(Looper.getMainLooper())
     private var id = ""
@@ -58,27 +62,37 @@ class AlarmeService : Service() {
             .addAction(Notification.Action.Builder(null, "Parar", botao("parar")).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(9, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED) else startForeground(9, n)
         if (item == null) { encerrar(); return START_NOT_STICKY }
+        h.removeCallbacksAndMessages(null)
         tocar()
         tocando = true
-        h.removeCallbacksAndMessages(null)
         h.postDelayed({ adiar() }, 10 * 60_000L)
         return START_REDELIVER_INTENT
     }
 
     private fun tocar() {
-        if (som != null) return
+        if (trava != null) return
         trava = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "central:alarme").apply { acquire(11 * 60_000L) }
         val attr = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        for (tipo in listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION)) {
-            val uri = RingtoneManager.getActualDefaultRingtoneUri(this, tipo) ?: RingtoneManager.getDefaultUri(tipo) ?: continue
+        getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0), attr)
+        ligarSom(attr)
+    }
+
+    /** O toque do sistema pode falhar (logo depois de ligar o aparelho, por exemplo): aí vai o toque do app, depois um bipe, e tenta de novo. */
+    private fun ligarSom(attr: AudioAttributes) {
+        val doSistema = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val doApp = Uri.parse("android.resource://$packageName/${R.raw.toque}")
+        for ((nome, uri) in listOf("sistema" to doSistema, "app" to doApp)) {
+            if (uri == null) continue
             val m = MediaPlayer()
             try {
                 m.setAudioAttributes(attr); m.setDataSource(this, uri); m.isLooping = true; m.prepare(); m.start(); som = m
-                break
-            } catch (e: Exception) { Log.w("Central", "som $tipo falhou", e); m.release() }
+                bipe?.release(); bipe = null
+                Log.i("Central", "alarme tocando som=true ($nome)")
+                return
+            } catch (e: Exception) { Log.w("Central", "toque $nome falhou: $e"); m.release() }
         }
-        getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0), attr)
-        Log.i("Central", "alarme tocando som=${som != null}")
+        try { if (bipe == null) bipe = ToneGenerator(AudioManager.STREAM_ALARM, 100).apply { startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK) } } catch (e: Exception) { Log.w("Central", "bipe falhou: $e") }
+        h.postDelayed({ ligarSom(attr) }, 3000)
     }
 
     private fun adiar() { Dados.config.itens.firstOrNull { it.id == id }?.let { Agenda.deNovo(this, it, 10, 1) }; encerrar() }
@@ -91,6 +105,7 @@ class AlarmeService : Service() {
         tocando = false
         h.removeCallbacksAndMessages(null)
         som?.run { stop(); release() }; som = null
+        bipe?.release(); bipe = null
         getSystemService(Vibrator::class.java)?.cancel()
         trava?.takeIf { it.isHeld }?.release()
         super.onDestroy()

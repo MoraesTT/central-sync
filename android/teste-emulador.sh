@@ -32,7 +32,7 @@ echo "--- alarme com a tela apagada"
 adb shell input keyevent 3; hora 010406292027.50; sleep 2; adb shell input keyevent 223
 sleep 14
 verifica "alarme acende a tela e abre sozinho" espera_frente AlarmeActivity 10
-verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | grep -q 'alarme tocando som=true'"; foto 4-alarme
+verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | tee /dev/stderr | grep -q 'alarme tocando som=true'"; foto 4-alarme
 toca "Adiar 10 min"; sleep 2
 verifica "soneca desliga o som" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
