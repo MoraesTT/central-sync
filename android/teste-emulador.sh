@@ -22,7 +22,7 @@ adb install -r "$2"; adb install -r "$3"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 [ "$PARTE" = pagina ] || for c in READ WRITE; do adb shell pm grant $P android.permission.${c}_CALENDAR; done
 adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell dumpsys deviceidle whitelist +$P >/dev/null
-adb logcat -c
+adb shell settings put global hide_error_dialogs 1; adb logcat -c
 adb shell am start -W -n $P/.MainActivity >/dev/null
 verifica "a página abre e fala com o celular" tem "Central pronta" 40; foto 1-pagina
 if [ "$PARTE" = alarmes ]; then
@@ -73,7 +73,7 @@ echo "--- freio"
 abre_ig(){ adb shell am start -n $IG/.Falso >/dev/null; }
 adb shell input keyevent 3; sleep 1; abre_ig
 verifica "serviço do freio está de pé" bash -c "adb shell dumpsys activity services $P | grep -q FreioService"
-verifica "abrir o Instagram mostra a pausa" espera_frente PausaActivity 12; foto 7-pausa
+verifica "abrir o Instagram mostra a pausa" espera_frente PausaActivity 12; sleep 2; foto 7-pausa
 toca "Deixa pra lá"; sleep 1
 verifica "desistir volta para a tela inicial" nao espera_frente "$IG\|$P" 1
 abre_ig; espera_frente PausaActivity 12; sleep 6
