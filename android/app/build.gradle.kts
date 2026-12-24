@@ -11,14 +11,14 @@ android {
         applicationId = "br.central.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
         // Arquivo público e cifrado; só abre com a chave importada no aparelho.
         buildConfigField("String", "DADOS_URL", "\"https://raw.githubusercontent.com/MoraesTT/central-sync/dados/inbox.enc.json\"")
     }
     flavorDimensions += "reels"
     productFlavors {
-        // Instala direto pelo celular. Freia o app inteiro (tempo e pausa ao abrir).
+        // Instala direto pelo celular. Freia o app inteiro (tempo e horário).
         create("simples") { dimension = "reels"; buildConfigField("boolean", "TEM_BARREIRA", "false") }
         // Usa serviço de acessibilidade para sair só da tela do Reels/Shorts. No Brasil o Play Protect
         // bloqueia esse tipo de APK baixado no celular: instala por adb. Versão maior = atualiza a simples.

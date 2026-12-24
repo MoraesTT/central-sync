@@ -8,7 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Process
 
-/** O HyperOS/MIUI tem três chaves próprias. Sem elas, a pausa e o alarme podem não aparecer, e nada avisa. */
+/** O HyperOS/MIUI tem três chaves próprias. Sem elas, o bloqueio e o alarme podem não aparecer, e nada avisa. */
 object Xiaomi {
     const val INICIO = 10008
     const val BLOQUEADA = 10020

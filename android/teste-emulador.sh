@@ -73,16 +73,16 @@ echo "--- freio"
 abre_ig(){ adb shell am start -n $IG/.Falso >/dev/null; }
 adb shell input keyevent 3; sleep 1; abre_ig
 verifica "serviço do freio está de pé" bash -c "adb shell dumpsys activity services $P | grep -q FreioService"
-verifica "abrir o Instagram mostra a pausa" espera_frente PausaActivity 12; sleep 2; foto 7-pausa
-toca "Deixa pra lá"; sleep 1
-verifica "desistir volta para a tela inicial" nao espera_frente "$IG\|$P" 1
-abre_ig; espera_frente PausaActivity 12; sleep 6
-toca "Abrir por 5 min"; sleep 5
-verifica "depois da espera, abre e deixa usar" espera_frente $IG 3
-# Salto curto: com salto de meses o Android do emulador para de registrar o uso dos apps.
-adb shell "su 0 date @$(( $(adb shell date +%s | tr -d "\r") + 330 ))" >/dev/null
-verifica "acabou o tempo, a pausa volta" espera_frente PausaActivity 12
-sleep 6; toca "Abrir por 5 min"
+verifica "fora do horário trancado, o Instagram abre direto" nao espera_frente BloqueioActivity 5
+adb shell input keyevent 3; adb shell am start -W -n $P/.MainActivity >/dev/null; toca "Trancar agora"; sleep 2; abre_ig
+verifica "trancado, o Instagram é coberto" espera_frente BloqueioActivity 12; sleep 2; foto 7-bloqueio
+verifica "o bloqueio diz o motivo" tem "Instagram bloqueado" 5
+verifica "não tem botão para abrir" nao tem "Abrir por" 1
+toca "Sair"; sleep 1
+verifica "sair volta para a tela inicial" nao espera_frente "$IG\|$P" 1
+abre_ig; verifica "abrir de novo bloqueia de novo" espera_frente BloqueioActivity 12
+adb shell am start -W -n $P/.MainActivity >/dev/null; toca "Relatório"; verifica "o relatório conta o bloqueio" tem "bloqueou $IG" 5; foto 7b-relatorio
+toca "Destrancar"; sleep 1
 
 echo "--- barreira"
 adb shell settings put secure enabled_accessibility_services $P/$P.BarreiraService; adb shell settings put secure accessibility_enabled 1; sleep 4

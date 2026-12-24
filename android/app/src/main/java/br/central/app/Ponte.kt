@@ -1,6 +1,8 @@
 package br.central.app
 
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Color
@@ -17,7 +19,7 @@ import java.time.LocalDate
 /** O que a página pode pedir ao celular. Os métodos rodam fora da linha da tela; o que mexe na tela passa por runOnUiThread. */
 class Ponte(private val a: MainActivity) {
     /** Erro vira {"erro": tipo}: a mensagem pode citar dado pessoal e fica de fora. */
-    private fun responde(f: () -> Any?): String = try { JSONObject().put("ok", f() ?: JSONObject.NULL).toString() } catch (e: Exception) { android.util.Log.w("Central", "ponte ${e.javaClass.simpleName}"); JSONObject().put("erro", e.javaClass.simpleName).toString() }
+    private fun responde(f: () -> Any?): String = try { JSONObject().put("ok", f() ?: JSONObject.NULL).toString() } catch (e: Exception) { android.util.Log.w("Central", "ponte ${e.javaClass.simpleName}"); Diario.anotar("ponte: erro ${e.javaClass.simpleName}"); JSONObject().put("erro", e.javaClass.simpleName).toString() }
 
     // documentos
     @JavascriptInterface fun docs() = Banco.tudo()
@@ -54,9 +56,13 @@ class Ponte(private val a: MainActivity) {
 
     // freio
     @JavascriptInterface fun freio(json: String) = responde { val f = Json.lerFreio(JSONObject(json)); Dados.mudar { it.copy(freio = f) }; a.runOnUiThread { FreioService.ajustar(a) }; true }
-    @JavascriptInterface fun estudo(dia: String, min: Int) = Dados.estudou(LocalDate.parse(dia), min)
     /** Entrega e esquece: a página guarda no registro dela. */
     @JavascriptInterface fun pausas(): String = Dados.levarPausas()
+
+    // relatório
+    @JavascriptInterface fun relatorio(): String = Relatorio.texto(a)
+    @JavascriptInterface fun copia(texto: String) = a.runOnUiThread { a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Central", texto)) }
+    @JavascriptInterface fun manda(texto: String) = a.runOnUiThread { abrir(a, Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), null)) }
 
     // agenda do celular
     @JavascriptInterface fun agenda(de: String, ate: String) = responde { Calendario.eventos(a, de, ate) }

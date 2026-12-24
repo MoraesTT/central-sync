@@ -23,6 +23,7 @@ data class Item(
     fun valeEm(d: LocalDate) = dias.isEmpty() || d.dayOfWeek.value in dias
 }
 
+/** limite: minutos por dia; 0 = não abre nunca. */
 data class AppFreado(val pkg: String, val nome: String, val limite: Int, val ativo: Boolean)
 
 data class Janela(val nome: String, val de: LocalTime, val ate: LocalTime, val dias: Set<Int> = emptySet(), val ativo: Boolean = true) {
@@ -39,25 +40,15 @@ data class Janela(val nome: String, val de: LocalTime, val ate: LocalTime, val d
 
 data class Freio(
     val ligado: Boolean = true,
-    /** Segundos de espera antes de poder abrir. */
-    val espera: Int = 15,
-    /** Minutos liberados por vez. */
-    val sessao: Int = 5,
     val barrarReels: Boolean = true,
-    /** Os apps só abrem depois de tantos minutos de estudo no dia. 0 = desligado. */
-    val antesMin: Int = 0,
     val apps: List<AppFreado> = emptyList(),
     val janelas: List<Janela> = emptyList(),
 )
 
 data class Config(val link: String, val itens: List<Item>, val freio: Freio, val frases: List<String>, val versao: Int = 0)
 
-enum class Motivo {
-    ENTRADA, LIMITE, HORARIO, ANTES;
-
-    /** Sem botão de abrir: só passa quando a causa acaba. */
-    val tranca get() = this != ENTRADA
-}
+/** Por que o app está bloqueado. Não há botão de abrir: só passa quando a causa acaba. */
+enum class Motivo { LIMITE, HORARIO }
 
 object Regras {
     const val COBRAR_MIN = 20L
@@ -75,14 +66,11 @@ object Regras {
     }
 
     /** null = deixa abrir. */
-    fun decidir(f: Freio, pkg: String, agora: LocalDateTime, usoSeg: Long, liberadoAte: LocalDateTime?, estudoMin: Int = 0): Motivo? {
+    fun decidir(f: Freio, pkg: String, agora: LocalDateTime, usoSeg: Long): Motivo? {
         val app = f.apps.firstOrNull { it.pkg == pkg && it.ativo }
         if (!f.ligado || app == null) return null
         if (f.janelas.any { it.contem(agora) }) return Motivo.HORARIO
-        if (estudoMin < f.antesMin) return Motivo.ANTES
-        if (usoSeg >= app.limite * 60L) return Motivo.LIMITE
-        if (liberadoAte != null && agora < liberadoAte) return null
-        return Motivo.ENTRADA
+        return if (usoSeg >= app.limite * 60L) Motivo.LIMITE else null
     }
 
     /** Fim do bloqueio por horário, seguindo pelas janelas encostadas uma na outra. */
@@ -118,7 +106,7 @@ object Json {
     )
 
     fun lerFreio(f: JSONObject) = Freio(
-        f.optBoolean("ligado", true), f.optInt("espera", 15), f.optInt("sessao", 5), f.optBoolean("barrarReels", true), f.optInt("antesMin"),
+        f.optBoolean("ligado", true), f.optBoolean("barrarReels", true),
         f.optJSONArray("apps").objetos().map { AppFreado(it.getString("pkg"), it.getString("nome"), it.optInt("limite", 20), it.optBoolean("ativo", true)) },
         f.optJSONArray("janelas").objetos().map { Janela(it.getString("nome"), LocalTime.parse(it.getString("de")), LocalTime.parse(it.getString("ate")), dias(it.optJSONArray("dias")), it.optBoolean("ativo", true)) },
     )
@@ -141,7 +129,7 @@ object Json {
             JSONObject().put("id", it.id).put("titulo", it.titulo).put("texto", it.texto).put("hora", it.hora.toString()).put("dias", JSONArray(it.dias.sorted()))
                 .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo)
         }))
-        .put("freio", JSONObject().put("ligado", c.freio.ligado).put("espera", c.freio.espera).put("sessao", c.freio.sessao).put("barrarReels", c.freio.barrarReels).put("antesMin", c.freio.antesMin)
+        .put("freio", JSONObject().put("ligado", c.freio.ligado).put("barrarReels", c.freio.barrarReels)
             .put("apps", JSONArray(c.freio.apps.map { JSONObject().put("pkg", it.pkg).put("nome", it.nome).put("limite", it.limite).put("ativo", it.ativo) }))
             .put("janelas", JSONArray(c.freio.janelas.map { JSONObject().put("nome", it.nome).put("de", it.de.toString()).put("ate", it.ate.toString()).put("dias", JSONArray(it.dias.sorted())).put("ativo", it.ativo) })))
         .put("frases", JSONArray(c.frases))

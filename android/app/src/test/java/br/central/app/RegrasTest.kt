@@ -22,18 +22,13 @@ class RegrasTest {
     }
 
     @Test fun decisoes() {
-        assertEquals(Motivo.ENTRADA, Regras.decidir(freio, "ig", qua, 0, null))
-        assertEquals(Motivo.LIMITE, Regras.decidir(freio, "ig", qua, 1200, null))
-        assertEquals(Motivo.HORARIO, Regras.decidir(freio, "ig", qua.withHour(23), 0, null))
-        assertEquals("liberado não passa do limite", Motivo.LIMITE, Regras.decidir(freio, "ig", qua, 1200, qua.plusMinutes(1)))
-        assertNull(Regras.decidir(freio, "ig", qua, 600, qua.plusMinutes(1)))
-        assertEquals(Motivo.HORARIO, Regras.decidir(freio, "ig", qua.withHour(23), 0, qua.withHour(23).plusMinutes(3)))
-        assertEquals(Motivo.ANTES, Regras.decidir(freio.copy(antesMin = 60), "ig", qua, 0, null, estudoMin = 59))
-        assertEquals(Motivo.ENTRADA, Regras.decidir(freio.copy(antesMin = 60), "ig", qua, 0, null, estudoMin = 60))
-        assertEquals(Motivo.ENTRADA, Regras.decidir(freio, "ig", qua, 0, qua))
-        assertNull(Regras.decidir(freio, "yt", qua, 9999, null))
-        assertNull(Regras.decidir(freio, "outro", qua, 9999, null))
-        assertNull(Regras.decidir(freio.copy(ligado = false), "ig", qua, 9999, null))
+        assertNull("dentro do limite, abre direto", Regras.decidir(freio, "ig", qua, 1199))
+        assertEquals(Motivo.LIMITE, Regras.decidir(freio, "ig", qua, 1200))
+        assertEquals(Motivo.HORARIO, Regras.decidir(freio, "ig", qua.withHour(23), 0))
+        assertEquals("limite 0 não abre nunca", Motivo.LIMITE, Regras.decidir(freio.copy(apps = listOf(AppFreado("ig", "IG", 0, true))), "ig", qua, 0))
+        assertNull(Regras.decidir(freio, "yt", qua, 9999))
+        assertNull(Regras.decidir(freio, "outro", qua, 9999))
+        assertNull(Regras.decidir(freio.copy(ligado = false), "ig", qua, 9999))
     }
 
     @Test fun janelaPassaDaMeiaNoite() {

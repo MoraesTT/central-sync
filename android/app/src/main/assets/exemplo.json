@@ -26,8 +26,6 @@
  ],
  "freio": {
   "ligado": true,
-  "espera": 15,
-  "sessao": 5,
   "barrarReels": true,
   "apps": [
    {
@@ -56,8 +54,7 @@
     "ate": "07:00",
     "ativo": true
    }
-  ],
-  "antesMin": 0
+  ]
  },
  "frases": [
   "O que você ia fazer antes de pegar o celular?"

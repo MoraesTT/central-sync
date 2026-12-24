@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
                     return try { arquivos.launch(p.createIntent().putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.mode == FileChooserParams.MODE_OPEN_MULTIPLE)); true } catch (e: Exception) { escolha = null; false }
                 }
                 /** O texto de um erro pode citar dado pessoal: no log vai só o lugar. */
-                override fun onConsoleMessage(m: ConsoleMessage): Boolean { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) android.util.Log.w("Central", "erro na página, linha ${m.lineNumber()}"); return true }
+                override fun onConsoleMessage(m: ConsoleMessage): Boolean { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) { android.util.Log.w("Central", "erro na página, linha ${m.lineNumber()}"); Diario.anotar("página: erro na linha ${m.lineNumber()}") }; return true }
             }
         }
         val caixa = LinearLayout(this).apply {
@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
         }
 
         /** O Android pode derrubar o processo da página com a memória cheia: recomeça em vez de fechar o app. */
-        override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { recreate(); return true }
+        override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { Diario.anotar("página: o sistema derrubou"); recreate(); return true }
     }
 
     companion object { const val CASA = "central.invalid"; private const val INICIO = "https://$CASA/" }
@@ -163,8 +163,8 @@ fun pendencias(c: MainActivity): List<Pendencia> {
         }
         if (Dados.config.freio.ligado) {
             add(Pendencia("uso", "Acesso ao uso", "Saber quando o Instagram abre.", Permissoes.uso(c)) { abrir(c, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
-            if (Xiaomi.eh) add(doXiaomi(c, "janelas", "Janelas em segundo plano", "Sem isto a pausa não abre. A chave se chama \"Abrir novas janelas enquanto executa em segundo plano\".", Xiaomi.JANELAS) { abrir(c, Xiaomi.permissoes(c)) })
-            add(Pendencia("sobrepor", "Aparecer sobre outros apps", "Mostrar a pausa.", Permissoes.sobrepor(c)) { abrir(c, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pacote)) })
+            if (Xiaomi.eh) add(doXiaomi(c, "janelas", "Janelas em segundo plano", "Sem isto o bloqueio não aparece. A chave se chama \"Abrir novas janelas enquanto executa em segundo plano\".", Xiaomi.JANELAS) { abrir(c, Xiaomi.permissoes(c)) })
+            add(Pendencia("sobrepor", "Aparecer sobre outros apps", "Cobrir o app bloqueado.", Permissoes.sobrepor(c)) { abrir(c, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pacote)) })
             if (BuildConfig.TEM_BARREIRA && Dados.config.freio.barrarReels) add(Pendencia("reels", "Acessibilidade", "Reconhecer a tela do Reels. O app lê só Instagram e YouTube.", Barreira.ligada(c)) { abrir(c, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         }
     }

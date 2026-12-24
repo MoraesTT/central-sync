@@ -32,7 +32,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".AlarmeActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleInstance" android:showWhenLocked="true" android:turnScreenOn="true" />
-        <activity android:name=".PausaActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleInstance" android:taskAffinity="br.central.app.pausa" />
+        <activity android:name=".BloqueioActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleInstance" android:taskAffinity="br.central.app.bloqueio" />
         <receiver android:name=".DisparoReceiver" android:exported="false" />
         <receiver android:name=".AcaoReceiver" android:exported="false" />
         <receiver android:name=".SistemaReceiver" android:exported="true">
@@ -46,7 +46,7 @@
         <service android:name=".GastosJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".AlarmeService" android:exported="false" android:foregroundServiceType="systemExempted" />
         <service android:name=".FreioService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Conta o tempo nos apps que a pessoa escolheu limitar e abre a tela de pausa." />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Conta o tempo nos apps que a pessoa escolheu limitar e cobre os que estão bloqueados." />
         </service>
     </application>
 </manifest>

@@ -26,8 +26,6 @@
  ],
  "freio": {
   "ligado": true,
-  "espera": 5,
-  "sessao": 5,
   "barrarReels": true,
   "apps": [
    {

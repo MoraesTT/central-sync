@@ -24,7 +24,7 @@ object Agenda {
         nm.createNotificationChannel(NotificationChannel(AVISOS, "Avisos e metas", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
         // O som do alarme sai do AlarmeService, em volume de alarme; o canal fica mudo para não tocar duas vezes.
         nm.createNotificationChannel(NotificationChannel(ALARMES, "Alarmes", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
-        nm.createNotificationChannel(NotificationChannel(FREIO, "Freio ligado", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
+        nm.createNotificationChannel(NotificationChannel(FREIO, "Bloqueio ligado", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
     }
 
     private fun intencao(c: Context, id: String, vez: Int, extra: Boolean) =
@@ -90,6 +90,7 @@ class DisparoReceiver : BroadcastReceiver() {
         val item = Dados.item(id)?.takeIf { it.ativo } ?: return
         if (item.meta && Dados.feitoEm(id, LocalDate.now()) != null) return
         Log.i("Central", "disparo $id vez=$vez alarme=${item.alarme}")
+        Diario.anotar("tocou a hora: ${if (item.alarme) "alarme" else "aviso"} das ${item.hora}${if (vez > 0) ", vez ${vez + 1}" else ""}")
         if (item.alarme || item === Dados.TESTE) {
             c.startForegroundService(Intent(c, AlarmeService::class.java).putExtra("id", id))
         } else {
@@ -112,6 +113,7 @@ class AcaoReceiver : BroadcastReceiver() {
 
 class SistemaReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        Diario.anotar("sistema: ${i.action?.substringAfterLast('.')}")
         Agenda.reagendar(c)
         if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) FreioService.ajustar(c)
     }

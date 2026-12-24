@@ -12,7 +12,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /** Tudo fica só no aparelho. */
@@ -64,22 +63,16 @@ object Dados {
     fun conta(nome: String, d: LocalDate = LocalDate.now()) = p.getInt("n:$d:$nome", 0)
     fun contar(nome: String) { p.edit().putInt("n:${LocalDate.now()}:$nome", conta(nome) + 1).apply(); versao++ }
 
-    fun liberadoAte(pkg: String): LocalDateTime? =
-        p.getLong("lib:$pkg", 0).takeIf { it > 0 }?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) }
     /** Por que o freio está trancado agora, olhando os apps da lista. */
     fun trancado(): Motivo? {
         val f = config.freio; val agora = LocalDateTime.now()
-        return f.apps.firstNotNullOfOrNull { a -> Regras.decidir(f, a.pkg, agora, uso(a.pkg), null, minutosHoje())?.takeIf { it.tranca } }
+        return f.apps.firstNotNullOfOrNull { a -> Regras.decidir(f, a.pkg, agora, uso(a.pkg)) }
     }
 
-    // estudo: a conta é da página, que avisa a cada mudança
-    fun estudou(d: LocalDate, min: Int) { if (p.getInt("estudo:$d", -1) != min) p.edit().putInt("estudo:$d", min).apply() }
-    fun minutosHoje() = p.getInt("estudo:${LocalDate.now()}", 0)
-
-    /** Cada pausa e como terminou, até a página levar para o registro dela. */
+    /** Cada vez que o bloqueio apareceu, até a página levar para o registro dela. */
     @Synchronized
-    fun pausou(m: Motivo, abriu: Boolean) {
-        val l = JSONArray(p.getString("pausas", "[]")).put(JSONObject().put("t", Instant.now().toString()).put("m", m.name).put("abriu", abriu))
+    fun barrou(m: Motivo) {
+        val l = JSONArray(p.getString("pausas", "[]")).put(JSONObject().put("t", Instant.now().toString()).put("m", m.name))
         while (l.length() > 300) l.remove(0)
         p.edit().putString("pausas", l.toString()).apply()
     }
@@ -88,6 +81,4 @@ object Dados {
 
     val TESTE = Item("teste", "Teste da Central", "Se você está vendo isto, funciona.", LocalTime.MIDNIGHT)
     fun item(id: String?) = if (id == TESTE.id) TESTE else config.itens.firstOrNull { it.id == id }
-
-    fun liberar(pkg: String, min: Int) = p.edit().putLong("lib:$pkg", System.currentTimeMillis() + min * 60_000L).apply()
 }

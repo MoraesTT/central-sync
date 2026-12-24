@@ -85,8 +85,9 @@ class AlarmeService : Service() {
                 m.setAudioAttributes(attr); m.setDataSource(this, uri); m.isLooping = true; m.prepare(); m.start(); som = m
                 bipe?.release(); bipe = null
                 Log.i("Central", "alarme tocando som=true ($nome)")
+                Diario.anotar("alarme com som ($nome)")
                 return
-            } catch (e: Exception) { Log.w("Central", "toque $nome falhou: $e"); m.release() }
+            } catch (e: Exception) { Log.w("Central", "toque $nome falhou: $e"); Diario.anotar("toque $nome falhou, ${e.javaClass.simpleName}"); m.release() }
         }
         try { if (bipe == null) bipe = ToneGenerator(AudioManager.STREAM_ALARM, 100).apply { startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK) } } catch (e: Exception) { Log.w("Central", "bipe falhou: $e") }
         h.postDelayed({ ligarSom(attr) }, 3000)

@@ -2,7 +2,7 @@
 <title>Central</title><link rel="stylesheet" href="fonte.css"><script src="ponte.js"></script>
 <style>body{margin:0;background:#12120F;color:#F6F2E7;font:17px/1.45 Onest,sans-serif}.c{background:#FFD65C;color:#15140F;padding:24px 20px;border-radius:0 0 34px 34px}h1{margin:0;font-size:40px;line-height:1.05;letter-spacing:-.03em}main{padding:20px}button{min-height:52px;margin:0 8px 8px 0;padding:0 20px;border:0;border-radius:99px;font:600 16px Onest,sans-serif}li{margin:6px 0}</style></head>
 <body><div class="c"><h1>Página de exemplo</h1><p>A página de verdade entra só no APK da pessoa. Esta confere se o celular responde.</p></div>
-<main><p id="r">Lendo</p><button id="g">Gravar</button><button id="a">Tocar alarme</button><button id="e">Marcar na agenda</button><ul id="l"></ul></main>
+<main><p id="r">Lendo</p><button id="g">Gravar</button><button id="a">Tocar alarme</button><button id="e">Marcar na agenda</button><button id="t">Trancar agora</button><button id="d">Destrancar</button><button id="v">Relatório</button><pre id="x" style="white-space:pre-wrap;font-size:13px"></pre><ul id="l"></ul></main>
 <script>
 const N = CentralNativo, $ = (i) => document.getElementById(i); let col, n = 0;
 const pinta = async () => {
@@ -14,6 +14,8 @@ const pinta = async () => {
 window.centralVolta = pinta; window.centralVoltar = () => false;
 $('g').onclick = () => col.doc('teste').set({ n: n + 1 });
 $('a').onclick = () => N.testar(true);
+const tranca = (ate) => { const f = JSON.parse(N.estado()).freio; N.freio(JSON.stringify({ ...f, janelas: [{ nome: 'Teste', de: '00:00', ate, dias: [], ativo: true }] })); pinta(); };
+$('t').onclick = () => tranca('23:59'); $('d').onclick = () => tranca('00:00'); $('v').onclick = () => { $('x').textContent = N.relatorio(); };
 $('e').onclick = async () => { const d = new Date(Date.now() + 864e5).toISOString().slice(0, 10); try { await (await claude.use('mcp')).callTool('Google Calendar', 'create_event', { summary: 'Dentista de teste', startTime: d + 'T10:00:00', endTime: d + 'T11:00:00', overrideReminders: [{ method: 'popup', minutes: 60 }] }); } catch (x) { $('e').textContent = 'erro ' + x.code; } pinta(); };
 claude.use('db').then((db) => { col = db.collection('x'); col.onSnapshot((s) => { for (const c of s.docChanges()) if (c.doc.id === 'teste') n = c.doc.data().n; pinta(); }); });
 N.cores('#FFD65C', '#12120F');
