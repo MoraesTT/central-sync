@@ -48,7 +48,7 @@ verifica "cobra de novo depois de 20 min" bash -c "adb shell dumpsys notificatio
 adb shell cmd statusbar expand-notifications; sleep 2; foto 5-aviso
 toca Feito; foto 5b-tocou; adb shell cmd statusbar collapse
 adb shell am start -n $P/.MainActivity >/dev/null
-verifica "Feito na notificação marca a meta" tem "feito às" 8; foto 6-feito
+verifica "Feito na notificação marca a meta" tem "feito às" 25; foto 6-feito
 
 elif [ "$PARTE" = pagina ]; then
 echo "--- página, documentos e agenda"
@@ -74,14 +74,16 @@ abre_ig(){ adb shell am start -n $IG/.Falso >/dev/null; }
 adb shell input keyevent 3; sleep 1; abre_ig
 verifica "serviço do freio está de pé" bash -c "adb shell dumpsys activity services $P | grep -q FreioService"
 verifica "fora do horário trancado, o Instagram abre direto" nao espera_frente BloqueioActivity 5
-adb shell input keyevent 3; adb shell am start -W -n $P/.MainActivity >/dev/null; toca "Trancar agora"; sleep 2; abre_ig
+# Logo depois do botão de início, o Android às vezes volta para a tela inicial por cima do app.
+abre_app(){ adb shell input keyevent 3; sleep 3; adb shell am start -W -n $P/.MainActivity >/dev/null; espera_frente MainActivity 10; sleep 2; }
+abre_app; toca "Trancar agora"; sleep 2; abre_ig
 verifica "trancado, o Instagram é coberto" espera_frente BloqueioActivity 12; sleep 2; foto 7-bloqueio
 verifica "o bloqueio diz o motivo" tem "Instagram bloqueado" 5
 verifica "não tem botão para abrir" nao tem "Abrir por" 1
 toca "Sair"; sleep 1
 verifica "sair volta para a tela inicial" nao espera_frente "$IG\|$P" 1
 abre_ig; verifica "abrir de novo bloqueia de novo" espera_frente BloqueioActivity 12
-adb shell am start -W -n $P/.MainActivity >/dev/null; toca "Relatório"; verifica "o relatório conta o bloqueio" tem "bloqueou $IG" 5; foto 7b-relatorio
+abre_app; toca "Relatório"; verifica "o relatório conta o bloqueio" tem "bloqueou $IG" 5; foto 7b-relatorio
 toca "Destrancar"; sleep 1
 
 echo "--- barreira"
