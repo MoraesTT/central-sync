@@ -14,8 +14,7 @@
    "texto": "Celular longe da mesa.",
    "hora": "08:00",
    "meta": true,
-   "cobrar": true,
-   "estudoMin": 25
+   "cobrar": true
   },
   {
    "id": "leitura",
@@ -56,30 +55,5 @@
  "frases": [
   "O que você ia fazer antes de pegar o celular?"
  ],
- "versao": 3,
- "estudo": {
-  "metaMin": 120,
-  "atual": 0,
-  "provas": [
-   {
-    "nome": "Soldado",
-    "quando": "Edital até janeiro.",
-    "alvo": 65,
-    "materias": [
-     {
-      "nome": "Português",
-      "questoes": 8
-     },
-     {
-      "nome": "Direito Constitucional",
-      "questoes": 10
-     },
-     {
-      "nome": "Geografia",
-      "questoes": 5
-     }
-    ]
-   }
-  ]
- }
+ "versao": 4
 }

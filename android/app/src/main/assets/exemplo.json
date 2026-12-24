@@ -62,26 +62,5 @@
  "frases": [
   "O que você ia fazer antes de pegar o celular?"
  ],
- "versao": 3,
- "estudo": {
-  "metaMin": 120,
-  "atual": 0,
-  "provas": [
-   {
-    "nome": "Prova",
-    "quando": "Sem data",
-    "alvo": 70,
-    "materias": [
-     {
-      "nome": "Português",
-      "questoes": 10
-     },
-     {
-      "nome": "Matemática",
-      "questoes": 10
-     }
-    ]
-   }
-  ]
- }
+ "versao": 4
 }

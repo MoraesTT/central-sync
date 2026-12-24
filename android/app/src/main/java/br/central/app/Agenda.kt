@@ -44,7 +44,7 @@ object Agenda {
         }
     }
 
-    fun abrirApp(c: Context, aba: String = "hoje"): PendingIntent =
+    fun abrirApp(c: Context, aba: String = "home"): PendingIntent =
         PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java).setAction("aba:$aba").putExtra("aba", aba), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /** Marca a próxima vez de cada item e cancela o que foi desligado ou apagado. */
@@ -62,7 +62,7 @@ object Agenda {
     }
 
     /** Soneca ou cobrança: toca de novo daqui a [min] minutos, sem mexer no horário normal. */
-    fun deNovo(c: Context, i: Item, min: Long, vez: Int) = marcar(c, LocalDateTime.now().plusMinutes(min), i.alarme, pi(c, intencao(c, i.id, vez, true)))
+    fun deNovo(c: Context, i: Item, min: Long, vez: Int, seg: Long = 0) = marcar(c, LocalDateTime.now().plusMinutes(min).plusSeconds(seg), i.alarme, pi(c, intencao(c, i.id, vez, true)))
 
     fun cancelarExtra(c: Context, id: String) = c.getSystemService(AlarmManager::class.java).cancel(pi(c, intencao(c, id, 0, true)))
 
@@ -87,10 +87,10 @@ class DisparoReceiver : BroadcastReceiver() {
         val id = i.getStringExtra("id") ?: return
         val vez = i.getIntExtra("vez", 0)
         Agenda.reagendar(c)
-        val item = Dados.config.itens.firstOrNull { it.id == id && it.ativo } ?: return
+        val item = Dados.item(id)?.takeIf { it.ativo } ?: return
         if (item.meta && Dados.feitoEm(id, LocalDate.now()) != null) return
         Log.i("Central", "disparo $id vez=$vez alarme=${item.alarme}")
-        if (item.alarme) {
+        if (item.alarme || item === Dados.TESTE) {
             c.startForegroundService(Intent(c, AlarmeService::class.java).putExtra("id", id))
         } else {
             Agenda.avisar(c, item, vez)
@@ -104,7 +104,7 @@ class AcaoReceiver : BroadcastReceiver() {
         val id = i.getStringExtra("id") ?: return
         when (i.getStringExtra("acao")) {
             "feito" -> { Dados.marcar(id, true); Agenda.cancelarExtra(c, id) }
-            "adiar" -> Dados.config.itens.firstOrNull { it.id == id }?.let { Agenda.deNovo(c, it, 10, 1) }
+            "adiar" -> Dados.item(id)?.let { Agenda.deNovo(c, it, 10, 1) }
         }
         c.getSystemService(NotificationManager::class.java).cancel(id, 1)
     }

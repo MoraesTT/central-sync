@@ -28,7 +28,6 @@ class RegrasTest {
         assertEquals("liberado não passa do limite", Motivo.LIMITE, Regras.decidir(freio, "ig", qua, 1200, qua.plusMinutes(1)))
         assertNull(Regras.decidir(freio, "ig", qua, 600, qua.plusMinutes(1)))
         assertEquals(Motivo.HORARIO, Regras.decidir(freio, "ig", qua.withHour(23), 0, qua.withHour(23).plusMinutes(3)))
-        assertEquals(Motivo.ESTUDANDO, Regras.decidir(freio, "ig", qua, 0, null, estudando = true))
         assertEquals(Motivo.ANTES, Regras.decidir(freio.copy(antesMin = 60), "ig", qua, 0, null, estudoMin = 59))
         assertEquals(Motivo.ENTRADA, Regras.decidir(freio.copy(antesMin = 60), "ig", qua, 0, null, estudoMin = 60))
         assertEquals(Motivo.ENTRADA, Regras.decidir(freio, "ig", qua, 0, qua))
@@ -64,33 +63,12 @@ class RegrasTest {
         assertNotNull(Regras.fimDaJanela(Freio(janelas = listOf(noite, Janela("Dia", LocalTime.of(7, 0), LocalTime.of(22, 0)))), qua))
     }
 
-    @Test fun atualizacaoGuardaOQueAPessoaMudou() {
+    @Test fun atualizacaoTrocaARotinaEGuardaOQueEDaPessoa() {
         val novo = Json.ler(File("src/main/assets/exemplo.json").readText())
-        val salvo = novo.copy(versao = 0, estudo = Estudo(), itens = novo.itens.map { it.copy(hora = LocalTime.of(9, 9)) } + item("10:00"), freio = novo.freio.copy(apps = listOf(AppFreado("x", "X", 7, true)), janelas = emptyList()))
+        val meu = item("10:00").copy(id = Json.MEU + "1")
+        val salvo = novo.copy(versao = 0, itens = listOf(item("05:30"), meu), freio = novo.freio.copy(apps = listOf(AppFreado("x", "X", 7, true)), janelas = emptyList()))
         val j = Json.juntar(salvo, novo)
-        assertEquals(salvo.itens, j.itens); assertEquals(salvo.freio.apps, j.freio.apps)
-        assertEquals(novo.freio.janelas, j.freio.janelas); assertEquals(novo.estudo, j.estudo); assertEquals(novo.versao, j.versao)
-    }
-
-    private val hoje = LocalDate.parse("2026-12-23")
-    private val prova = Prova("P", "", null, 65, "", listOf(Materia("Const", 10), Materia("Port", 8), Materia("Geo", 5)))
-    private fun s(m: String, dias: Long, f: Int, c: Int) = Sessao(hoje.minusDays(dias), m, 50, f, c)
-
-    @Test fun sugereOQueRendeMais() {
-        assertEquals("Const", Contas.sugerir(prova, emptyList(), hoje)!!.materia.nome)
-        assertEquals("Port", Contas.sugerir(prova, listOf(s("Const", 0, 40, 36), s("Port", 3, 40, 16), s("Geo", 3, 40, 38)), hoje)!!.materia.nome)
-    }
-
-    @Test fun notaSoComDadosDeTodas() {
-        val a = listOf(s("Const", 1, 20, 10), s("Port", 1, 20, 20))
-        assertNull(Contas.nota(prova, a))
-        assertEquals(5 + 8 + 2.5, Contas.nota(prova, a + s("Geo", 1, 30, 15))!!, 0.001)
-    }
-
-    @Test fun erroVoltaEm1e7e30() {
-        val r = Revisao("a", "Const", "x", 0, hoje)
-        val r1 = Contas.revisar(r, true, hoje)!!; assertEquals(hoje.plusDays(7), r1.para)
-        val r2 = Contas.revisar(r1, true, hoje)!!; assertEquals(hoje.plusDays(30), r2.para)
-        assertNull(Contas.revisar(r2, true, hoje)); assertEquals(hoje.plusDays(1), Contas.revisar(r2, false, hoje)!!.para)
+        assertEquals(novo.itens + meu, j.itens); assertEquals(salvo.freio.apps, j.freio.apps)
+        assertEquals(novo.freio.janelas, j.freio.janelas); assertEquals(novo.versao, j.versao)
     }
 }

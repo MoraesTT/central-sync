@@ -25,10 +25,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -50,7 +47,7 @@ class AlarmeService : Service() {
             "parar" -> { encerrar(); return START_NOT_STICKY }
             "adiar" -> { adiar(); return START_NOT_STICKY }
         }
-        val item = Dados.config.itens.firstOrNull { it.id == i?.getStringExtra("id") }
+        val item = Dados.item(i?.getStringExtra("id"))
         id = item?.id ?: id
         val tela = PendingIntent.getActivity(this, 2, Intent(this, AlarmeActivity::class.java).putExtra("id", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun botao(a: String) = PendingIntent.getService(this, 0, Intent(this, AlarmeService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)
@@ -95,7 +92,7 @@ class AlarmeService : Service() {
         h.postDelayed({ ligarSom(attr) }, 3000)
     }
 
-    private fun adiar() { Dados.config.itens.firstOrNull { it.id == id }?.let { Agenda.deNovo(this, it, 10, 1) }; encerrar() }
+    private fun adiar() { Dados.item(id)?.let { Agenda.deNovo(this, it, 10, 1) }; encerrar() }
 
     private fun encerrar() {
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
@@ -118,23 +115,20 @@ class AlarmeActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
-        val item = Dados.config.itens.firstOrNull { it.id == intent.getStringExtra("id") }
+        val item = Dados.item(intent.getStringExtra("id"))
         fun mandar(a: String) { startService(Intent(this, AlarmeService::class.java).setAction(a)); finish() }
         setContent {
-            Tema {
+            Tela(CorAlarme) {
                 BackHandler { }
                 var hora by remember { mutableStateOf(LocalTime.now()) }
                 LaunchedEffect(Unit) { while (true) { delay(1000); hora = LocalTime.now(); if (!AlarmeService.tocando) finish() } }
-                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(Modifier.weight(1f))
-                    Text(hora.truncatedTo(ChronoUnit.MINUTES).toString(), fontSize = 88.sp, fontWeight = FontWeight.Light, color = Osso)
-                    Text(item?.titulo ?: "Alarme", fontSize = 28.sp, fontFamily = Fell, color = Osso, textAlign = TextAlign.Center)
-                    if (!item?.texto.isNullOrBlank()) Text(item!!.texto, Modifier.padding(top = 10.dp), color = Cinza, textAlign = TextAlign.Center)
-                    Spacer(Modifier.weight(1f))
-                    Botao("Parar", Modifier.fillMaxWidth()) { if (item?.meta == true) Dados.marcar(item.id, true); mandar("parar") }
-                    Spacer(Modifier.height(12.dp))
-                    Botao("Adiar 10 min", Modifier.fillMaxWidth(), cheio = false) { mandar("adiar") }
-                }
+                Text(hora.truncatedTo(ChronoUnit.MINUTES).toString(), style = Titulo, fontSize = 104.sp, lineHeight = 108.sp, letterSpacing = (-5).sp)
+                Text(item?.titulo ?: "Alarme", Modifier.padding(top = 18.dp), style = Titulo, fontSize = 34.sp, lineHeight = 37.sp)
+                if (!item?.texto.isNullOrBlank()) Text(item!!.texto, Modifier.padding(top = 12.dp))
+                Spacer(Modifier.weight(1f))
+                Botao("Parar") { if (item?.meta == true) Dados.marcar(item.id, true); mandar("parar") }
+                Spacer(Modifier.height(10.dp))
+                Botao("Adiar 10 min", cheio = false) { mandar("adiar") }
             }
         }
     }

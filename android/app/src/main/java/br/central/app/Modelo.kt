@@ -19,8 +19,6 @@ data class Item(
     /** Avisa de novo enquanto a meta não for marcada. */
     val cobrar: Boolean = false,
     val ativo: Boolean = true,
-    /** Marca sozinha quando o estudo do dia chega a tantos minutos. 0 = só na mão. */
-    val estudoMin: Int = 0,
 ) {
     fun valeEm(d: LocalDate) = dias.isEmpty() || d.dayOfWeek.value in dias
 }
@@ -52,19 +50,16 @@ data class Freio(
     val janelas: List<Janela> = emptyList(),
 )
 
-data class Config(val link: String, val itens: List<Item>, val freio: Freio, val frases: List<String>, val estudo: Estudo = Estudo(), val versao: Int = 0)
+data class Config(val link: String, val itens: List<Item>, val freio: Freio, val frases: List<String>, val versao: Int = 0)
 
 enum class Motivo {
-    ENTRADA, LIMITE, HORARIO, ESTUDANDO, ANTES;
+    ENTRADA, LIMITE, HORARIO, ANTES;
 
     /** Sem botão de abrir: só passa quando a causa acaba. */
     val tranca get() = this != ENTRADA
 }
 
 object Regras {
-    /** Minutos entre pedir para mexer no freio trancado e poder mexer, e quanto tempo ele fica aberto. */
-    const val DESTRANCA_ESPERA = 10L
-    const val DESTRANCA_DURA = 5L
     const val COBRAR_MIN = 20L
     const val COBRAR_VEZES = 3
 
@@ -80,10 +75,9 @@ object Regras {
     }
 
     /** null = deixa abrir. */
-    fun decidir(f: Freio, pkg: String, agora: LocalDateTime, usoSeg: Long, liberadoAte: LocalDateTime?, estudando: Boolean = false, estudoMin: Int = 0): Motivo? {
+    fun decidir(f: Freio, pkg: String, agora: LocalDateTime, usoSeg: Long, liberadoAte: LocalDateTime?, estudoMin: Int = 0): Motivo? {
         val app = f.apps.firstOrNull { it.pkg == pkg && it.ativo }
         if (!f.ligado || app == null) return null
-        if (estudando) return Motivo.ESTUDANDO
         if (f.janelas.any { it.contem(agora) }) return Motivo.HORARIO
         if (estudoMin < f.antesMin) return Motivo.ANTES
         if (usoSeg >= app.limite * 60L) return Motivo.LIMITE
@@ -118,25 +112,25 @@ object Json {
     private fun dias(a: JSONArray?) = buildSet { if (a != null) for (k in 0 until a.length()) add(a.getInt(k)) }
     private fun JSONArray?.objetos() = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 
+    fun lerItem(it: JSONObject) = Item(
+        it.getString("id"), it.getString("titulo"), it.optString("texto"), LocalTime.parse(it.getString("hora")),
+        dias(it.optJSONArray("dias")), it.optString("tipo") == "alarme", it.optBoolean("meta"), it.optBoolean("cobrar"), it.optBoolean("ativo", true),
+    )
+
+    fun lerFreio(f: JSONObject) = Freio(
+        f.optBoolean("ligado", true), f.optInt("espera", 15), f.optInt("sessao", 5), f.optBoolean("barrarReels", true), f.optInt("antesMin"),
+        f.optJSONArray("apps").objetos().map { AppFreado(it.getString("pkg"), it.getString("nome"), it.optInt("limite", 20), it.optBoolean("ativo", true)) },
+        f.optJSONArray("janelas").objetos().map { Janela(it.getString("nome"), LocalTime.parse(it.getString("de")), LocalTime.parse(it.getString("ate")), dias(it.optJSONArray("dias")), it.optBoolean("ativo", true)) },
+    )
+
     fun ler(s: String): Config {
         val o = JSONObject(s)
-        val f = o.optJSONObject("freio") ?: JSONObject()
         val fr = o.optJSONArray("frases") ?: JSONArray()
         return Config(
             link = o.optString("link"),
-            itens = o.optJSONArray("itens").objetos().map {
-                Item(
-                    it.getString("id"), it.getString("titulo"), it.optString("texto"), LocalTime.parse(it.getString("hora")),
-                    dias(it.optJSONArray("dias")), it.optString("tipo") == "alarme", it.optBoolean("meta"), it.optBoolean("cobrar"), it.optBoolean("ativo", true), it.optInt("estudoMin"),
-                )
-            },
-            freio = Freio(
-                f.optBoolean("ligado", true), f.optInt("espera", 15), f.optInt("sessao", 5), f.optBoolean("barrarReels", true), f.optInt("antesMin"),
-                f.optJSONArray("apps").objetos().map { AppFreado(it.getString("pkg"), it.getString("nome"), it.optInt("limite", 20), it.optBoolean("ativo", true)) },
-                f.optJSONArray("janelas").objetos().map { Janela(it.getString("nome"), LocalTime.parse(it.getString("de")), LocalTime.parse(it.getString("ate")), dias(it.optJSONArray("dias")), it.optBoolean("ativo", true)) },
-            ),
+            itens = o.optJSONArray("itens").objetos().map(::lerItem),
+            freio = lerFreio(o.optJSONObject("freio") ?: JSONObject()),
             frases = (0 until fr.length()).map { fr.getString(it) },
-            estudo = lerEstudo(o.optJSONObject("estudo") ?: JSONObject()),
             versao = o.optInt("versao"),
         )
     }
@@ -145,34 +139,21 @@ object Json {
         .put("link", c.link)
         .put("itens", JSONArray(c.itens.map {
             JSONObject().put("id", it.id).put("titulo", it.titulo).put("texto", it.texto).put("hora", it.hora.toString()).put("dias", JSONArray(it.dias.sorted()))
-                .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo).put("estudoMin", it.estudoMin)
+                .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo)
         }))
         .put("freio", JSONObject().put("ligado", c.freio.ligado).put("espera", c.freio.espera).put("sessao", c.freio.sessao).put("barrarReels", c.freio.barrarReels).put("antesMin", c.freio.antesMin)
             .put("apps", JSONArray(c.freio.apps.map { JSONObject().put("pkg", it.pkg).put("nome", it.nome).put("limite", it.limite).put("ativo", it.ativo) }))
             .put("janelas", JSONArray(c.freio.janelas.map { JSONObject().put("nome", it.nome).put("de", it.de.toString()).put("ate", it.ate.toString()).put("dias", JSONArray(it.dias.sorted())).put("ativo", it.ativo) })))
         .put("frases", JSONArray(c.frases))
-        .put("estudo", gravarEstudo(c.estudo))
         .put("versao", c.versao)
         .toString()
 
-    private fun lerEstudo(o: JSONObject) = Estudo(
-        o.optInt("metaMin", 120), o.optInt("atual"),
-        o.optJSONArray("provas").objetos().map { p ->
-            Prova(p.getString("nome"), p.optString("quando"), p.optString("data").takeIf { it.isNotEmpty() }?.let(LocalDate::parse), p.optInt("alvo", 70), p.optString("nota"),
-                p.optJSONArray("materias").objetos().map { Materia(it.getString("nome"), it.optInt("questoes", 5)) })
-        },
+    /** Atualização do app que traz rotina nova: os alarmes do app são trocados; os criados pela pessoa, os apps e os limites ficam. */
+    fun juntar(salvo: Config, novo: Config): Config = novo.copy(
+        freio = novo.freio.copy(apps = salvo.freio.apps.ifEmpty { novo.freio.apps }),
+        itens = novo.itens + salvo.itens.filter { s -> s.id.startsWith(MEU) && novo.itens.none { it.id == s.id } },
     )
 
-    private fun gravarEstudo(e: Estudo) = JSONObject().put("metaMin", e.metaMin).put("atual", e.atual).put("provas", JSONArray(e.provas.map { p ->
-        JSONObject().put("nome", p.nome).put("quando", p.quando).put("data", p.data?.toString() ?: "").put("alvo", p.alvo).put("nota", p.nota)
-            .put("materias", JSONArray(p.materias.map { JSONObject().put("nome", it.nome).put("questoes", it.questoes) }))
-    }))
-
-    /** Atualização do app que traz regras novas: o que a pessoa já mexeu em alarmes, apps e limites fica. */
-    fun juntar(salvo: Config, novo: Config): Config = salvo.copy(
-        versao = novo.versao,
-        estudo = if (salvo.estudo.provas.isEmpty()) novo.estudo else salvo.estudo,
-        freio = salvo.freio.copy(janelas = novo.freio.janelas, antesMin = novo.freio.antesMin),
-        itens = salvo.itens.map { i -> novo.itens.firstOrNull { it.id == i.id }?.let { i.copy(estudoMin = it.estudoMin) } ?: i },
-    )
+    /** Começo do id dos alarmes que a pessoa cria. */
+    const val MEU = "meu-"
 }

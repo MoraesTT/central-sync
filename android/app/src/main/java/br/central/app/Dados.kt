@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -64,16 +66,28 @@ object Dados {
 
     fun liberadoAte(pkg: String): LocalDateTime? =
         p.getLong("lib:$pkg", 0).takeIf { it > 0 }?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) }
-    /** Por que o freio está trancado agora, olhando os apps da lista. null = dá para mexer nos ajustes dele. */
+    /** Por que o freio está trancado agora, olhando os apps da lista. */
     fun trancado(): Motivo? {
         val f = config.freio; val agora = LocalDateTime.now()
-        return f.apps.firstNotNullOfOrNull { a -> Regras.decidir(f, a.pkg, agora, uso(a.pkg), null, Estudos.estudando(), Estudos.minutosHoje())?.takeIf { it.tranca } }
+        return f.apps.firstNotNullOfOrNull { a -> Regras.decidir(f, a.pkg, agora, uso(a.pkg), null, minutosHoje())?.takeIf { it.tranca } }
     }
-    val pedidoEm: Long get() = p.getLong("destranca", 0)
-    /** Pedir para mexer: abre daqui a 10 min, por 5 min. A vontade costuma passar antes. */
-    fun pedirDestranca() { p.edit().putLong("destranca", System.currentTimeMillis()).apply(); versao++ }
-    fun faltaDestrancar(): Long = pedidoEm + Regras.DESTRANCA_ESPERA * 60_000 - System.currentTimeMillis()
-    fun destrancado(): Boolean = pedidoEm > 0 && faltaDestrancar() in -Regras.DESTRANCA_DURA * 60_000..0
+
+    // estudo: a conta é da página, que avisa a cada mudança
+    fun estudou(d: LocalDate, min: Int) { if (p.getInt("estudo:$d", -1) != min) p.edit().putInt("estudo:$d", min).apply() }
+    fun minutosHoje() = p.getInt("estudo:${LocalDate.now()}", 0)
+
+    /** Cada pausa e como terminou, até a página levar para o registro dela. */
+    @Synchronized
+    fun pausou(m: Motivo, abriu: Boolean) {
+        val l = JSONArray(p.getString("pausas", "[]")).put(JSONObject().put("t", Instant.now().toString()).put("m", m.name).put("abriu", abriu))
+        while (l.length() > 300) l.remove(0)
+        p.edit().putString("pausas", l.toString()).apply()
+    }
+    @Synchronized
+    fun levarPausas(): String = p.getString("pausas", "[]")!!.also { p.edit().remove("pausas").apply() }
+
+    val TESTE = Item("teste", "Teste da Central", "Se você está vendo isto, funciona.", LocalTime.MIDNIGHT)
+    fun item(id: String?) = if (id == TESTE.id) TESTE else config.itens.firstOrNull { it.id == id }
 
     fun liberar(pkg: String, min: Int) = p.edit().putLong("lib:$pkg", System.currentTimeMillis() + min * 60_000L).apply()
 }

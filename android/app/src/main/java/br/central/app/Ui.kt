@@ -1,47 +1,40 @@
 package br.central.app
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Fundo = Color(0xFF0A0A0A)
-val Painel = Color(0xFF121212)
-val Linha = Color(0xFF2E2E2E)
-val Osso = Color(0xFFEFE9DE)
-val Cinza = Color(0xFF9A948A)
-val Verde = Color(0xFF8CC98F)
-val Vermelho = Color(0xFFE8604F)
-val Ambar = Color(0xFFE0B25A)
-val Fell = FontFamily(Font(R.font.fell))
+/** As mesmas cores da página: uma cor cheia por assunto e tinta escura em cima. */
+val Tinta = Color(0xFF15140F)
+val Papel = Color(0xFFF6F2E7)
+val CorFreio = Color(0xFFFF6B4A)
+val CorAlarme = Color(0xFFC7ADFF)
 
-@Composable
-fun Tema(conteudo: @Composable () -> Unit) = MaterialTheme(
-    darkColorScheme(
-        primary = Osso, onPrimary = Fundo, background = Fundo, onBackground = Osso, surface = Fundo, onSurface = Osso, onSurfaceVariant = Cinza,
-        primaryContainer = Linha, onPrimaryContainer = Osso, surfaceContainer = Painel, surfaceContainerHigh = Painel, surfaceContainerHighest = Linha, secondaryContainer = Linha, onSecondaryContainer = Osso, outline = Cinza, outlineVariant = Linha, error = Vermelho,
-    ),
-) { Surface(color = Fundo, contentColor = Osso, content = conteudo) }
+@OptIn(ExperimentalTextApi::class)
+private fun peso(n: Int) = Font(R.font.onest, FontWeight(n), variationSettings = FontVariation.Settings(FontVariation.weight(n)))
+val Onest = FontFamily(peso(400), peso(650), peso(750))
+private val Letra = TextStyle(fontFamily = Onest, fontSize = 17.sp, lineHeight = 24.sp)
+val Titulo = TextStyle(fontFamily = Onest, fontWeight = FontWeight(750), fontSize = 46.sp, lineHeight = 47.sp, letterSpacing = (-1.6).sp)
 
+/** Tela de uma cor só. */
 @Composable
-fun Botao(texto: String, m: Modifier = Modifier, cheio: Boolean = true, ativo: Boolean = true, acao: () -> Unit) {
-    val forma = RoundedCornerShape(3.dp)
-    if (cheio) Button(acao, m.heightIn(min = 52.dp), ativo, forma) { Text(texto, fontSize = 16.sp) }
-    else OutlinedButton(acao, m.heightIn(min = 52.dp), ativo, forma, border = BorderStroke(1.dp, Linha)) { Text(texto, fontSize = 16.sp) }
+fun Tela(cor: Color, conteudo: @Composable ColumnScope.() -> Unit) = MaterialTheme(typography = Typography(bodyLarge = Letra, labelLarge = Letra)) {
+    Surface(Modifier.fillMaxSize(), color = cor, contentColor = Tinta) { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp, 28.dp), content = conteudo) }
 }
 
 @Composable
-fun Cartao(titulo: String? = null, conteudo: @Composable ColumnScope.() -> Unit) =
-    Surface(Modifier.fillMaxWidth().padding(bottom = 14.dp), RoundedCornerShape(3.dp), color = Painel, border = BorderStroke(1.dp, Linha)) {
-        Column(Modifier.padding(18.dp)) {
-            if (titulo != null) Text(titulo, Modifier.padding(bottom = 10.dp), fontFamily = Fell, fontSize = 21.sp)
-            conteudo()
-        }
-    }
+fun Botao(texto: String, cheio: Boolean = true, ativo: Boolean = true, acao: () -> Unit) = Button(
+    acao, Modifier.fillMaxWidth().heightIn(min = 56.dp), ativo, CircleShape,
+    ButtonDefaults.buttonColors(if (cheio) Tinta else Tinta.copy(alpha = .14f), if (cheio) Papel else Tinta, Tinta.copy(alpha = .08f), Tinta.copy(alpha = .5f)),
+) { Text(texto, fontWeight = FontWeight(650)) }

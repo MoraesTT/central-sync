@@ -7,7 +7,7 @@ class CentralApp : Application() {
         super.onCreate()
         Dados.iniciar(this)
         Agenda.canais(this)
-        Estudos.iniciar(this)
+        Banco.iniciar(this)
         Agenda.reagendar(this)
         Gastos.iniciar(this)
     }
