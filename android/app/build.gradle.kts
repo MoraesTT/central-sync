@@ -22,7 +22,7 @@ android {
         create("simples") { dimension = "reels"; buildConfigField("boolean", "TEM_BARREIRA", "false") }
         // Usa serviço de acessibilidade para sair só da tela do Reels/Shorts. No Brasil o Play Protect
         // bloqueia esse tipo de APK baixado no celular: instala por adb. Versão maior = atualiza a simples.
-        create("completo") { dimension = "reels"; versionCode = 1004; versionNameSuffix = "-reels"; buildConfigField("boolean", "TEM_BARREIRA", "true") }
+        create("completo") { dimension = "reels"; versionCode = 1005; versionNameSuffix = "-reels"; buildConfigField("boolean", "TEM_BARREIRA", "true") }
     }
     buildTypes {
         release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "regras.pro") }
