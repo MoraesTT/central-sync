@@ -51,6 +51,37 @@ class RegrasTest {
         assertEquals(c, Json.ler(Json.gravar(c)))
     }
 
+    @Test fun umaVezEPulado() {
+        val uma = item("12:30").copy(uma = LocalDate.parse("2026-12-24"))
+        assertEquals(LocalDateTime.parse("2026-12-24T12:30"), Regras.proxima(uma, qua))
+        assertNull("já passou", Regras.proxima(uma, qua.plusDays(2)))
+        assertEquals(LocalDateTime.parse("2026-12-24T12:30"), Regras.proxima(item("12:30").copy(pula = LocalDate.parse("2026-12-23")), qua))
+        val s = item("09:00", setOf(3)).copy(pula = LocalDate.parse("2026-12-30"))
+        assertEquals("pular a semana que vem não perde a outra", LocalDateTime.parse("2027-01-06T09:00"), Regras.proxima(s, qua))
+        val c = Config("", listOf(uma, s.copy(id = "b", codigo = true)), freio.copy(tranca = 5), emptyList(), 0, listOf(Depois(9, freio)))
+        assertEquals(c, Json.ler(Json.gravar(c)))
+    }
+
+    private fun ms(t: LocalDateTime) = t.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test fun trancarAgoraSoAbreDeVerdadeNaHora() {
+        val f = freio.copy(tranca = ms(qua.plusHours(1)))
+        assertEquals(Motivo.TRANCADO, Regras.decidir(f, "ig", qua, 0))
+        assertEquals(qua.plusHours(1), Regras.abreEm(f, "ig", qua, 0))
+        assertEquals("a trava acaba dentro do horário fechado", LocalDateTime.parse("2026-12-24T07:00"), Regras.abreEm(f.copy(tranca = ms(qua.withHour(22).withMinute(30))), "ig", qua, 0))
+        assertEquals("limite do dia: só depois da meia-noite e do horário", LocalDateTime.parse("2026-12-24T07:00"), Regras.abreEm(freio, "ig", qua, 1200))
+        assertNull(Regras.abreEm(freio.copy(apps = listOf(AppFreado("ig", "IG", 0, true))), "ig", qua, 0))
+        assertEquals(qua, Regras.abreEm(freio, "ig", qua, 0))
+    }
+
+    @Test fun afrouxarEsperaAHora() {
+        val solto = freio.copy(ligado = false); val c = Config("", emptyList(), freio.copy(tranca = 77), emptyList(), 0, listOf(Depois(100, solto), Depois(200, freio)))
+        assertEquals(c, Regras.vencer(c, 99))
+        val d = Regras.vencer(c, 100)
+        assertEquals("a trava não some junto", solto.copy(tranca = 77), d.freio); assertEquals(1, d.depois.size)
+        assertTrue(Regras.vencer(c, 500).run { this.freio.ligado && depois.isEmpty() })
+    }
+
     @Test fun fimSegueJanelasEncostadas() {
         val f = Freio(janelas = listOf(noite, Janela("Manhã", LocalTime.of(7, 0), LocalTime.of(8, 30))))
         assertEquals(LocalDateTime.parse("2026-12-24T08:30"), Regras.fimDaJanela(f, qua.withHour(23)))

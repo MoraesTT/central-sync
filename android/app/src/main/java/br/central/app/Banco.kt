@@ -12,6 +12,8 @@ object Banco {
     private val docs = ConcurrentHashMap<String, String>()
     private val mexidos = ConcurrentHashMap.newKeySet<String>()
     private val NOME = Regex("[A-Za-z0-9_-]{1,80}")
+    /** Estes quem escreve é o banco ou o relógio, nunca a pessoa: o retrato novo sempre vale. */
+    private val ROBO = Regex("contas|inbox|saude_auto|investimentos_pluggy|tx_[0-9-]+")
 
     /** dados.json só existe no APK montado para a pessoa. Um retrato mais novo não passa por cima do que ela mudou aqui. */
     @Synchronized
@@ -26,7 +28,7 @@ object Banco {
         val versao = c.assets.open("dados.versao").bufferedReader().use { it.readText().trim() }
         if (versao <= p.getString("retrato", "")!!) return
         val novo = JSONObject(c.assets.open("dados.json").bufferedReader().use { it.readText() })
-        for (id in novo.keys()) if (id !in mexidos) escrever(id, novo.getJSONObject(id).toString())
+        for (id in novo.keys()) if (id !in mexidos || ROBO.matches(id)) escrever(id, novo.getJSONObject(id).toString())
         p.edit().putString("retrato", versao).apply()
     }
 

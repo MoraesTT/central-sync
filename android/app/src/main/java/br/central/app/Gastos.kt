@@ -121,6 +121,15 @@ object Gastos {
         }
     }
 
+    /** Avisa a página que chegou conta nova. */
+    @Volatile var aoMudar: (() -> Unit)? = null
+
+    /** Só o que a página usa: contas, parcelas e compras. */
+    fun docs(c: Context): JSONObject? = synchronized(trava) {
+        val d = Cofre(c).ler(DOCS)?.let(::JSONObject) ?: return null
+        JSONObject().apply { for (k in d.keys()) if (k == "contas" || k == "inbox" || k.startsWith("tx_")) put(k, d.get(k)) }
+    }
+
     fun desligar(c: Context) = thread {
         synchronized(trava) { c.getSystemService(JobScheduler::class.java).cancel(TAREFA); Cofre(c).apagar(); ligado = false; resumo = null; erro = null }
     }
@@ -151,6 +160,7 @@ object Gastos {
             mostrar(s.getJSONObject("resumo")); if (baixado != null) erro = null
             val av = s.getJSONArray("avisos"); for (k in 0 until av.length()) avisar(c, av.getJSONObject(k))
             Log.i("Central", "gastos ok nova=${nova != null} avisos=${av.length()}")
+            aoMudar?.invoke()
             baixado != null
         } catch (e: Exception) { falhou(e); false } finally { ocupado = false }
     }

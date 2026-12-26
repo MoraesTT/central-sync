@@ -63,11 +63,12 @@ object Calendario {
         for (k in 0 until minutos.length()) c.contentResolver.insert(Reminders.CONTENT_URI, ContentValues().apply { put(Reminders.EVENT_ID, ev); put(Reminders.MINUTES, minutos.getJSONObject(k).getInt("minutes")); put(Reminders.METHOD, Reminders.METHOD_ALERT) })
     }
 
+    private fun ms(s: String) = LocalDateTime.parse(s).atZone(zona).toInstant().toEpochMilli()
+
     fun criar(c: Context, o: JSONObject): String {
         // A agenda principal de uma conta Google; sem ela, a primeira em que dá para escrever.
         val cal = c.linhas(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.ACCOUNT_TYPE, Calendars.IS_PRIMARY), "${Calendars.CALENDAR_ACCESS_LEVEL}>=${Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${Calendars.VISIBLE}=1") { Triple(it.getLong(0), it.getString(1) == "com.google", it.getInt(2) == 1) }
             .sortedByDescending { (if (it.second) 2 else 0) + (if (it.third) 1 else 0) }.firstOrNull()?.first ?: error("sem agenda")
-        fun ms(s: String) = LocalDateTime.parse(s).atZone(zona).toInstant().toEpochMilli()
         val ini = ms(o.getString("startTime")); val fim = ms(o.getString("endTime")); val regra = o.optJSONArray("recurrenceData")?.optString(0)?.removePrefix("RRULE:")
         val v = ContentValues().apply {
             put(Events.CALENDAR_ID, cal); put(Events.TITLE, o.getString("summary")); put(Events.DESCRIPTION, o.optString("description")); put(Events.EVENT_LOCATION, o.optString("location"))
@@ -83,5 +84,14 @@ object Calendario {
     /** Só mexe no que esta tela leu do celular. Uma vez de um evento repetido (id com "_") não é apagada: levaria a série toda. */
     private fun id(s: String) = s.toLongOrNull() ?: error("evento de fora ou repetido")
     fun mudarAvisos(c: Context, s: String, minutos: JSONArray) = avisar(c, s.substringBefore('_').toLongOrNull() ?: error("evento de fora"), minutos)
+    /** Muda só o que veio em [o]. */
+    fun mudar(c: Context, s: String, o: JSONObject) {
+        val v = ContentValues().apply {
+            if (o.has("summary")) put(Events.TITLE, o.getString("summary")); if (o.has("location")) put(Events.EVENT_LOCATION, o.getString("location"))
+            if (o.has("startTime")) { put(Events.DTSTART, ms(o.getString("startTime"))); put(Events.DTEND, ms(o.getString("endTime"))); put(Events.ALL_DAY, 0); put(Events.EVENT_TIMEZONE, zona.id) }
+        }
+        if (v.size() > 0) check(c.contentResolver.update(ContentUris.withAppendedId(Events.CONTENT_URI, id(s)), v, null, null) == 1) { "não mudou" }
+        if (o.has("overrideReminders")) avisar(c, id(s), o.getJSONArray("overrideReminders"))
+    }
     fun apagar(c: Context, s: String) { check(c.contentResolver.delete(ContentUris.withAppendedId(Events.CONTENT_URI, id(s)), null, null) == 1) { "não apagou" } }
 }

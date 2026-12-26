@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 
 /** Um aviso ou alarme. dias: 1 = segunda … 7 = domingo; vazio = todo dia. */
 data class Item(
@@ -19,8 +20,14 @@ data class Item(
     /** Avisa de novo enquanto a meta não for marcada. */
     val cobrar: Boolean = false,
     val ativo: Boolean = true,
+    /** Toca só neste dia. */
+    val uma: LocalDate? = null,
+    /** Não toca neste dia. */
+    val pula: LocalDate? = null,
+    /** Só desliga lendo um código: o aviso do alarme fica sem os botões de parar e adiar. */
+    val codigo: Boolean = false,
 ) {
-    fun valeEm(d: LocalDate) = dias.isEmpty() || d.dayOfWeek.value in dias
+    fun valeEm(d: LocalDate) = d != pula && (if (uma != null) d == uma else dias.isEmpty() || d.dayOfWeek.value in dias)
 }
 
 /** limite: minutos por dia; 0 = não abre nunca. */
@@ -43,12 +50,17 @@ data class Freio(
     val barrarReels: Boolean = true,
     val apps: List<AppFreado> = emptyList(),
     val janelas: List<Janela> = emptyList(),
+    /** "Trancar agora": até quando, em milissegundos. */
+    val tranca: Long = 0,
 )
 
-data class Config(val link: String, val itens: List<Item>, val freio: Freio, val frases: List<String>, val versao: Int = 0)
+/** Regra mais frouxa que só passa a valer em [em] (milissegundos). */
+data class Depois(val em: Long, val freio: Freio)
+
+data class Config(val link: String, val itens: List<Item>, val freio: Freio, val frases: List<String>, val versao: Int = 0, val depois: List<Depois> = emptyList())
 
 /** Por que o app está bloqueado. Não há botão de abrir: só passa quando a causa acaba. */
-enum class Motivo { LIMITE, HORARIO }
+enum class Motivo { LIMITE, HORARIO, TRANCADO }
 
 object Regras {
     const val COBRAR_MIN = 20L
@@ -57,7 +69,7 @@ object Regras {
     /** Próxima vez que o item toca, estritamente depois de [agora]. */
     fun proxima(i: Item, agora: LocalDateTime): LocalDateTime? {
         if (!i.ativo) return null
-        for (n in 0..7L) {
+        for (n in 0..14L) {
             val d = agora.toLocalDate().plusDays(n)
             val t = d.atTime(i.hora)
             if (i.valeEm(d) && t > agora) return t
@@ -69,6 +81,8 @@ object Regras {
     fun decidir(f: Freio, pkg: String, agora: LocalDateTime, usoSeg: Long): Motivo? {
         val app = f.apps.firstOrNull { it.pkg == pkg && it.ativo }
         if (!f.ligado || app == null) return null
+        if (app.limite == 0) return Motivo.LIMITE
+        if (f.tranca > ms(agora)) return Motivo.TRANCADO
         if (f.janelas.any { it.contem(agora) }) return Motivo.HORARIO
         return if (usoSeg >= app.limite * 60L) Motivo.LIMITE else null
     }
@@ -83,6 +97,19 @@ object Regras {
         }
         return t
     }
+
+    private fun ms(t: LocalDateTime) = t.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** Quando o app volta a abrir de verdade, somando trava, horário e limite do dia; null = não abre. */
+    fun abreEm(f: Freio, pkg: String, agora: LocalDateTime, usoSeg: Long): LocalDateTime? {
+        if (decidir(f, pkg, agora, usoSeg) == null) return agora
+        var t = agora.truncatedTo(ChronoUnit.MINUTES)
+        repeat(4320) { t = t.plusMinutes(1); if (decidir(f, pkg, t, if (t.toLocalDate() == agora.toLocalDate()) usoSeg else 0) == null) return t }
+        return null
+    }
+
+    /** Aplica as regras cuja espera já acabou. */
+    fun vencer(c: Config, agoraMs: Long): Config = c.depois.lastOrNull { it.em <= agoraMs }?.let { v -> c.copy(freio = v.freio.copy(tranca = c.freio.tranca), depois = c.depois.filter { it.em > agoraMs }) } ?: c
 
     /** Dias seguidos com a meta marcada. O dia de hoje só conta se já estiver feito, e não quebra a sequência. */
     fun sequencia(i: Item, hoje: LocalDate, feito: (LocalDate) -> Boolean): Int {
@@ -103,13 +130,17 @@ object Json {
     fun lerItem(it: JSONObject) = Item(
         it.getString("id"), it.getString("titulo"), it.optString("texto"), LocalTime.parse(it.getString("hora")),
         dias(it.optJSONArray("dias")), it.optString("tipo") == "alarme", it.optBoolean("meta"), it.optBoolean("cobrar"), it.optBoolean("ativo", true),
+        dia(it, "uma"), dia(it, "pula"), it.optBoolean("codigo"),
     )
+    private fun dia(o: JSONObject, k: String) = o.optString(k).takeIf { it.length == 10 }?.let(LocalDate::parse)
 
     fun lerFreio(f: JSONObject) = Freio(
         f.optBoolean("ligado", true), f.optBoolean("barrarReels", true),
         f.optJSONArray("apps").objetos().map { AppFreado(it.getString("pkg"), it.getString("nome"), it.optInt("limite", 20), it.optBoolean("ativo", true)) },
         f.optJSONArray("janelas").objetos().map { Janela(it.getString("nome"), LocalTime.parse(it.getString("de")), LocalTime.parse(it.getString("ate")), dias(it.optJSONArray("dias")), it.optBoolean("ativo", true)) },
+        f.optLong("tranca"),
     )
+    fun lerDepois(a: JSONArray?) = a.objetos().map { Depois(it.getLong("em"), lerFreio(it.getJSONObject("freio"))) }.sortedBy { it.em }
 
     fun ler(s: String): Config {
         val o = JSONObject(s)
@@ -120,18 +151,23 @@ object Json {
             freio = lerFreio(o.optJSONObject("freio") ?: JSONObject()),
             frases = (0 until fr.length()).map { fr.getString(it) },
             versao = o.optInt("versao"),
+            depois = lerDepois(o.optJSONArray("depois")),
         )
     }
+
+    private fun freio(f: Freio) = JSONObject().put("ligado", f.ligado).put("barrarReels", f.barrarReels).put("tranca", f.tranca)
+        .put("apps", JSONArray(f.apps.map { JSONObject().put("pkg", it.pkg).put("nome", it.nome).put("limite", it.limite).put("ativo", it.ativo) }))
+        .put("janelas", JSONArray(f.janelas.map { JSONObject().put("nome", it.nome).put("de", it.de.toString()).put("ate", it.ate.toString()).put("dias", JSONArray(it.dias.sorted())).put("ativo", it.ativo) }))
 
     fun gravar(c: Config): String = JSONObject()
         .put("link", c.link)
         .put("itens", JSONArray(c.itens.map {
             JSONObject().put("id", it.id).put("titulo", it.titulo).put("texto", it.texto).put("hora", it.hora.toString()).put("dias", JSONArray(it.dias.sorted()))
-                .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo)
+                .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo).put("codigo", it.codigo)
+                .apply { it.uma?.let { d -> put("uma", d.toString()) }; it.pula?.let { d -> put("pula", d.toString()) } }
         }))
-        .put("freio", JSONObject().put("ligado", c.freio.ligado).put("barrarReels", c.freio.barrarReels)
-            .put("apps", JSONArray(c.freio.apps.map { JSONObject().put("pkg", it.pkg).put("nome", it.nome).put("limite", it.limite).put("ativo", it.ativo) }))
-            .put("janelas", JSONArray(c.freio.janelas.map { JSONObject().put("nome", it.nome).put("de", it.de.toString()).put("ate", it.ate.toString()).put("dias", JSONArray(it.dias.sorted())).put("ativo", it.ativo) })))
+        .put("freio", freio(c.freio))
+        .put("depois", JSONArray(c.depois.map { JSONObject().put("em", it.em).put("freio", freio(it.freio)) }))
         .put("frases", JSONArray(c.frases))
         .put("versao", c.versao)
         .toString()

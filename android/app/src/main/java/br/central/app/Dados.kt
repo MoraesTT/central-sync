@@ -46,6 +46,9 @@ object Dados {
         Agenda.reagendar(app)
     }
 
+    /** Regra mais frouxa que esperou 12 horas passa a valer, com a página aberta ou não. */
+    fun vencer() { val c = Regras.vencer(config, System.currentTimeMillis()); if (c != config) { config = c; p.edit().putString("config", Json.gravar(c)).apply() } }
+
     // metas
     fun feitoEm(id: String, d: LocalDate): String? = p.getString("feito:$d:$id", null)
     fun marcar(id: String, feito: Boolean, d: LocalDate = LocalDate.now()) {

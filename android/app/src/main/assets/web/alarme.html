@@ -1,0 +1,12 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Alarme</title><link rel="stylesheet" href="fonte.css">
+<style>body{margin:0;padding:90px 20px;background:#0b1540;color:#fff;font:20px/1.4 Gabarito,sans-serif}button{min-height:60px;padding:0 24px;border:0;border-radius:16px;font:700 20px Gabarito,sans-serif}</style></head>
+<body><p>Página de exemplo</p><p id="c">Câmera: abrindo</p><button onclick="CentralAlarme.para(false)">Desligar pela página</button><video muted playsinline width="160"></video>
+<script>
+// Só o alarme de teste responde: nos outros a página fica quieta, para conferir a tela simples que entra no lugar.
+if (/id=teste/.test(location.search)) {
+  const diz = (t) => { document.getElementById('c').textContent = 'Câmera: ' + t; };
+  CentralAlarme.pronta(); CentralAlarme.volume(false);
+  navigator.mediaDevices.getUserMedia({ video: true }).then(async (s) => { const v = document.querySelector('video'); v.srcObject = s; await v.play(); diz(v.videoWidth ? 'ok' : 'vazia'); }).catch((e) => diz('erro ' + e.name));
+}
+</script></body></html>

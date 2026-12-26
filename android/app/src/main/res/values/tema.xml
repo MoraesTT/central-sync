@@ -1,9 +1,7 @@
 <resources>
-    <color name="fundo">#0A0A0A</color>
-    <color name="osso">#EFE9DE</color>
-    <style name="Central" parent="android:Theme.Material.NoActionBar">
+    <!-- Claro ou escuro muda com o celular: é por aqui que a página fica sabendo. -->
+    <color name="fundo">#FFFFFF</color>
+    <style name="Central" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fundo</item>
-        <item name="android:statusBarColor">@color/fundo</item>
-        <item name="android:navigationBarColor">@color/fundo</item>
     </style>
 </resources>

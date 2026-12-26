@@ -27,8 +27,8 @@ object Agenda {
         nm.createNotificationChannel(NotificationChannel(FREIO, "Bloqueio ligado", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
     }
 
-    private fun intencao(c: Context, id: String, vez: Int, extra: Boolean) =
-        Intent(c, DisparoReceiver::class.java).setAction((if (extra) "extra:" else "item:") + id).putExtra("id", id).putExtra("vez", vez)
+    private fun intencao(c: Context, id: String, vez: Int, extra: Boolean, conf: Boolean = false) =
+        Intent(c, DisparoReceiver::class.java).setAction((if (extra) "extra:" else "item:") + id).putExtra("id", id).putExtra("vez", vez).putExtra("conf", conf)
 
     private fun pi(c: Context, i: Intent) = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
@@ -44,7 +44,7 @@ object Agenda {
         }
     }
 
-    fun abrirApp(c: Context, aba: String = "home"): PendingIntent =
+    fun abrirApp(c: Context, aba: String = "hoje"): PendingIntent =
         PendingIntent.getActivity(c, 1, Intent(c, MainActivity::class.java).setAction("aba:$aba").putExtra("aba", aba), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     /** Marca a próxima vez de cada item e cancela o que foi desligado ou apagado. */
@@ -57,12 +57,12 @@ object Agenda {
             am.cancel(pi(c, intencao(c, id, 0, false))); am.cancel(pi(c, intencao(c, id, 0, true)))
         }
         val agora = LocalDateTime.now()
-        for (i in itens) Regras.proxima(i, agora)?.let { marcar(c, it, i.alarme, pi(c, intencao(c, i.id, 0, false))) }
+        for (i in itens) Regras.proxima(i, agora)?.let { marcar(c, it, i.alarme, pi(c, intencao(c, i.id, 0, false))) } ?: am.cancel(pi(c, intencao(c, i.id, 0, false)))
         p.edit().putStringSet("ids", vivos).apply()
     }
 
     /** Soneca ou cobrança: toca de novo daqui a [min] minutos, sem mexer no horário normal. */
-    fun deNovo(c: Context, i: Item, min: Long, vez: Int, seg: Long = 0) = marcar(c, LocalDateTime.now().plusMinutes(min).plusSeconds(seg), i.alarme, pi(c, intencao(c, i.id, vez, true)))
+    fun deNovo(c: Context, i: Item, min: Long, vez: Int, seg: Long = 0, conf: Boolean = false) = marcar(c, LocalDateTime.now().plusMinutes(min).plusSeconds(seg), i.alarme, pi(c, intencao(c, i.id, vez, true, conf)))
 
     fun cancelarExtra(c: Context, id: String) = c.getSystemService(AlarmManager::class.java).cancel(pi(c, intencao(c, id, 0, true)))
 
@@ -92,7 +92,7 @@ class DisparoReceiver : BroadcastReceiver() {
         Log.i("Central", "disparo $id vez=$vez alarme=${item.alarme}")
         Diario.anotar("tocou a hora: ${if (item.alarme) "alarme" else "aviso"} das ${item.hora}${if (vez > 0) ", vez ${vez + 1}" else ""}")
         if (item.alarme || item === Dados.TESTE) {
-            c.startForegroundService(Intent(c, AlarmeService::class.java).putExtra("id", id))
+            c.startForegroundService(Intent(c, AlarmeService::class.java).putExtra("id", id).putExtra("vez", vez).putExtra("conf", i.getBooleanExtra("conf", false)))
         } else {
             Agenda.avisar(c, item, vez)
             if (item.meta && item.cobrar && vez < Regras.COBRAR_VEZES) Agenda.deNovo(c, item, Regras.COBRAR_MIN, vez + 1)

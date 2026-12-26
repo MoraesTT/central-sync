@@ -1,0 +1,6 @@
+<resources>
+    <color name="fundo">#121212</color>
+    <style name="Central" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+    </style>
+</resources>

@@ -63,7 +63,7 @@ class FreioService : Service() {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
-        val n = Notification.Builder(this, Agenda.FREIO).setSmallIcon(R.drawable.ic_aviso).setContentTitle("Bloqueio ligado").setContentIntent(Agenda.abrirApp(this)).setOngoing(true).build()
+        val n = Notification.Builder(this, Agenda.FREIO).setSmallIcon(R.drawable.ic_aviso).setContentTitle("Bloqueio ligado").setContentIntent(Agenda.abrirApp(this, "freio")).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(8, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(8, n)
         ultimo = SystemClock.elapsedRealtime()
         h.removeCallbacks(passo)
@@ -90,13 +90,31 @@ class FreioService : Service() {
         val passou = (t - ultimo).coerceIn(0, 3000); ultimo = t
         if (novo != naTela) { descarregar(); naTela = novo } else if (vigiado(naTela)) { acumulado += passou; if (acumulado >= 5000) descarregar() }
         if (!vigiado(naTela)) return
+        Dados.vencer()
         val f = Dados.config.freio
+        avisar(f, naTela, Dados.uso(naTela) + acumulado / 1000)
         val m = Regras.decidir(f, naTela, LocalDateTime.now(), Dados.uso(naTela) + acumulado / 1000) ?: return
         if (t - cobriuEm < 2500 || !Permissoes.sobrepor(this)) return
         cobriuEm = t
         Log.i("Central", "bloqueio $naTela $m")
         Diario.anotar("bloqueou $naTela $m")
         startActivity(Intent(this, BloqueioActivity::class.java).putExtra("pkg", naTela).putExtra("motivo", m.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+    }
+
+    /** Uma vez por dia e por motivo, quando faltam cinco minutos para a porta descer. */
+    private fun avisar(f: Freio, pkg: String, usoSeg: Long) {
+        val agora = LocalDateTime.now(); val app = f.apps.firstOrNull { it.pkg == pkg && it.ativo } ?: return
+        if (!f.ligado || Regras.decidir(f, pkg, agora, usoSeg) != null) return
+        val resta = app.limite * 60L - usoSeg
+        val (nome, titulo) = when {
+            app.limite > 5 && resta <= 300 -> "av-lim:$pkg" to "Faltam ${((resta + 59) / 60).coerceAtLeast(1)} min de ${app.nome}"
+            Regras.decidir(f, pkg, agora.plusMinutes(5), usoSeg) == Motivo.HORARIO -> "av-hora:$pkg" to "${app.nome} fecha em 5 min"
+            else -> return
+        }
+        if (Dados.conta(nome) > 0) return
+        Dados.contar(nome)
+        val n = Notification.Builder(this, Agenda.AVISOS).setSmallIcon(R.drawable.ic_aviso).setContentTitle(titulo).setContentText("Depois a porta desce.").setContentIntent(Agenda.abrirApp(this, "freio")).setAutoCancel(true).setTimeoutAfter(60_000).build()
+        getSystemService(android.app.NotificationManager::class.java).notify("freio", 7, n)
     }
 
     private fun vigiado(p: String) = Dados.config.freio.apps.any { it.pkg == p }
@@ -136,22 +154,21 @@ class BloqueioActivity : ComponentActivity() {
             val (pkg, motivo) = pedido ?: return@setContent
             val f = Dados.config.freio
             val app = f.apps.firstOrNull { it.pkg == pkg }
-            val nome = app?.nome ?: "App"
             val limite = app?.limite ?: 0
-            val fim = remember(pedido) { Regras.fimDaJanela(f, LocalDateTime.now()) }
-            Tela(CorFreio) {
-                BackHandler { sair() }
-                Text("$nome bloqueado", style = Titulo)
-                Text(
-                    when {
-                        motivo == Motivo.HORARIO -> "Abre às ${fim?.toLocalTime() ?: ""}."
-                        limite == 0 -> "Você escolheu não abrir."
-                        else -> "Os $limite minutos de hoje acabaram. Abre de novo amanhã."
-                    }, Modifier.padding(top = 14.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                Botao("Sair") { sair() }
-            }
+            val agora = remember(pedido) { LocalDateTime.now() }
+            val abre = remember(pedido) { if (limite == 0) null else Regras.abreEm(f, pkg, agora, Dados.uso(pkg)) }
+            BackHandler { sair() }
+            Portao(
+                app?.nome ?: "App",
+                when { abre == null -> "Fechado"; abre.toLocalDate() == agora.toLocalDate() -> "Fechado. Abre às"; else -> "Abre amanhã às" },
+                abre?.toLocalTime()?.let(::horaCurta),
+                when {
+                    motivo == Motivo.TRANCADO -> "Você trancou."
+                    motivo == Motivo.HORARIO -> f.janelas.firstOrNull { it.contem(agora) }?.let { "Você fechou das ${horaCurta(it.de)} às ${horaCurta(it.ate)}." } ?: "Fora do horário."
+                    limite == 0 -> "Você escolheu zero minutos por dia."
+                    else -> "Os $limite minutos de hoje acabaram."
+                },
+            ) { sair() }
         }
     }
 }

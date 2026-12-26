@@ -32,7 +32,7 @@ adb shell input keyevent 3; hora 010406292027.50; sleep 2; adb shell input keyev
 sleep 14
 verifica "alarme acende a tela e abre sozinho" espera_frente AlarmeActivity 10
 verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | tee /dev/stderr | grep -q 'alarme tocando som=true'"; foto 4-alarme
-toca "Adiar 10 min"; sleep 2
+verifica "sem resposta da página, entra a tela simples" tem "Adiar 10 min" 10; foto 4c-simples; toca "Adiar 10 min"; sleep 2
 verifica "soneca desliga o som" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
 hora 010406412027.30; sleep 4
@@ -61,9 +61,11 @@ adb shell "content insert --uri 'content://com.android.calendar/calendars?caller
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2
 toca "Marcar na agenda"; verifica "marca e lê a agenda do celular" tem "Agenda: Dentista de teste" 8; foto 20-agenda
 adb shell content query --uri content://com.android.calendar/reminders | tee /dev/stderr | grep -q 'minutes=60' && ok "o aviso vai junto" || ruim "o aviso vai junto"
-toca "Tocar alarme"; sleep 2; adb shell input keyevent 223
+adb shell pm grant $P android.permission.CAMERA; toca "Tocar alarme"; sleep 2; adb shell input keyevent 223
 verifica "alarme de teste toca com a tela apagada" espera_frente AlarmeActivity 25; foto 21-alarme
-toca Parar; adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
+verifica "a tela do alarme é a da página" tem "Página de exemplo" 6; verifica "a câmera abre na tela do alarme" tem "Câmera: ok" 12; foto 21b-camera
+toca "Desligar pela página"; sleep 2; verifica "a página desliga o alarme" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
+adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
 adb logcat -d > "$OUT/logcat.txt"; grep -E " Central *: " "$OUT/logcat.txt" | cut -c1-200 | tail -20
 grep -A25 'FATAL EXCEPTION' "$OUT/logcat.txt" | grep -F "$P" && ruim "o app quebrou"
 echo "falhas: $FALHAS"; exit $((FALHAS>0))
@@ -78,8 +80,8 @@ verifica "fora do horário trancado, o Instagram abre direto" nao espera_frente 
 abre_app(){ adb shell input keyevent 3; sleep 3; adb shell am start -W -n $P/.MainActivity >/dev/null; espera_frente MainActivity 10; sleep 2; }
 abre_app; toca "Trancar agora"; sleep 2; abre_ig
 verifica "trancado, o Instagram é coberto" espera_frente BloqueioActivity 12; sleep 2; foto 7-bloqueio
-verifica "o bloqueio diz o motivo" tem "Instagram bloqueado" 5
-verifica "não tem botão para abrir" nao tem "Abrir por" 1
+verifica "o bloqueio diz o motivo" tem "Você trancou." 5; verifica "e a hora em que abre" tem "Abre" 1
+verifica "e o nome do app" tem "Instagram" 1
 toca "Sair"; sleep 1
 verifica "sair volta para a tela inicial" nao espera_frente "$IG\|$P" 1
 abre_ig; verifica "abrir de novo bloqueia de novo" espera_frente BloqueioActivity 12

@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -41,10 +40,16 @@ class Ponte(private val a: MainActivity) {
     @JavascriptInterface fun liberar(id: String) = a.runOnUiThread { pendencias(a).firstOrNull { it.id == id }?.abrir?.invoke() }
     @JavascriptInterface fun confirmar(id: String) { pendencias(a).firstOrNull { it.id == id }?.confirmar?.let { Dados.confirmar(it) } }
     @JavascriptInterface fun ajustesDoApp() = a.runOnUiThread { abrir(a, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${a.packageName}"))) }
-    @JavascriptInterface fun cores(topo: String, base: String) { val (t, b) = try { Color.parseColor(topo) to Color.parseColor(base) } catch (e: IllegalArgumentException) { return }; a.runOnUiThread { a.cores(t, b) } }
+    @JavascriptInterface fun barra(claro: Boolean, baseClara: Boolean) = a.runOnUiThread { a.barra(claro, baseClara) }
+    @JavascriptInterface fun margens() = a.margens.let { "{\"t\":${it.first},\"b\":${it.second}}" }
     @JavascriptInterface fun tela(ligada: Boolean) = a.runOnUiThread { a.telaLigada(ligada) }
 
     // alarmes e metas
+    /** A lista inteira de uma vez: quem manda nos alarmes é a página. */
+    @JavascriptInterface fun itens(json: String) = responde {
+        val l = JSONArray(json); val novos = (0 until l.length()).map { Json.lerItem(l.getJSONObject(it)) }
+        if (novos != Dados.config.itens) Dados.mudar { it.copy(itens = novos) }; true
+    }
     @JavascriptInterface fun salvaItem(json: String) = responde { val i = Json.lerItem(JSONObject(json)); require(i.titulo.isNotBlank()); Dados.mudar { c -> c.copy(itens = c.itens.filter { it.id != i.id } + i) }; true }
     @JavascriptInterface fun apagaItem(id: String) = responde { Dados.mudar { c -> c.copy(itens = c.itens.filter { it.id != id }) }; true }
     @JavascriptInterface fun feito(id: String, sim: Boolean) {
@@ -55,9 +60,22 @@ class Ponte(private val a: MainActivity) {
     @JavascriptInterface fun testar(alarme: Boolean) = if (alarme) Agenda.deNovo(a, Dados.TESTE.copy(alarme = true), 0, 0, 10) else Agenda.avisar(a, Dados.TESTE, 0)
 
     // freio
-    @JavascriptInterface fun freio(json: String) = responde { val f = Json.lerFreio(JSONObject(json)); Dados.mudar { it.copy(freio = f) }; a.runOnUiThread { FreioService.ajustar(a) }; true }
+    /** [depois]: regras mais frouxas que só valem daqui a 12 horas, cada uma com sua hora. */
+    @JavascriptInterface fun freio(json: String, depois: String) = responde { val f = Json.lerFreio(JSONObject(json)); val d = Json.lerDepois(JSONArray(depois)); Dados.mudar { it.copy(freio = f, depois = d) }; a.runOnUiThread { FreioService.ajustar(a) }; true }
     /** Entrega e esquece: a página guarda no registro dela. */
     @JavascriptInterface fun pausas(): String = Dados.levarPausas()
+
+    /** Os apps que aparecem na gaveta do celular, menos este. */
+    @JavascriptInterface fun apps() = responde {
+        val pm = a.packageManager
+        val l = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+        JSONArray(l.distinctBy { it.first }.filter { it.first != a.packageName }.sortedBy { it.second.lowercase() }.map { JSONObject().put("pkg", it.first).put("nome", it.second) })
+    }
+
+    // banco ao vivo
+    @JavascriptInterface fun ligaBanco(codigo: String) = a.runOnUiThread { a.ligarBanco(codigo.trim()) }
+    /** null = ainda não ligado. */
+    @JavascriptInterface fun banco() = responde { Gastos.docs(a) }
 
     // relatório
     @JavascriptInterface fun relatorio(): String = Relatorio.texto(a)
@@ -68,6 +86,7 @@ class Ponte(private val a: MainActivity) {
     @JavascriptInterface fun agenda(de: String, ate: String) = responde { Calendario.eventos(a, de, ate) }
     @JavascriptInterface fun agendaCria(json: String) = responde { Calendario.criar(a, JSONObject(json)) }
     @JavascriptInterface fun agendaAvisos(id: String, json: String) = responde { Calendario.mudarAvisos(a, id, JSONArray(json)); true }
+    @JavascriptInterface fun agendaMuda(id: String, json: String) = responde { Calendario.mudar(a, id, JSONObject(json)); true }
     @JavascriptInterface fun agendaApaga(id: String) = responde { Calendario.apagar(a, id); true }
 
     /** Guarda um arquivo na pasta Downloads. */
