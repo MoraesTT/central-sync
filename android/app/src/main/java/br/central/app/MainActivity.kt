@@ -133,7 +133,7 @@ fun pendencias(c: MainActivity): List<Pendencia> {
             add(doXiaomi(c, "bloqueada", "Mostrar na tela de bloqueio", "Para o alarme aparecer com o celular bloqueado.", Xiaomi.BLOQUEADA) { abrir(c, Xiaomi.permissoes(c)) })
             add(doXiaomi(c, "inicio", "Início automático", "Para o app voltar sozinho. O celular pode desligar isto a cada atualização.", Xiaomi.INICIO) { abrir(c, Xiaomi.inicio()) })
         }
-        if (Dados.config.itens.any { it.ativo && it.codigo }) add(Pendencia("camera", "Câmera", "Ler o código que desliga o alarme.", Pagina.podeCamera(c)) { c.pedirPermissao(Manifest.permission.CAMERA) })
+        if (Dados.config.itens.any { it.ativo && it.camera }) add(Pendencia("camera", "Câmera", "Ler o código que desliga o alarme.", Pagina.podeCamera(c)) { c.pedirPermissao(Manifest.permission.CAMERA) })
         if (Dados.config.freio.ligado) {
             add(Pendencia("uso", "Acesso ao uso", "Saber quando o Instagram abre.", Permissoes.uso(c)) { abrir(c, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
             if (Xiaomi.eh) add(doXiaomi(c, "janelas", "Janelas em segundo plano", "Sem isto o bloqueio não aparece. A chave se chama \"Abrir novas janelas enquanto executa em segundo plano\".", Xiaomi.JANELAS) { abrir(c, Xiaomi.permissoes(c)) })
