@@ -17,7 +17,10 @@ hora(){ adb shell "su 0 date $1" >/dev/null; }
 
 adb root; adb wait-for-device; sleep 3
 adb shell settings put global auto_time 0; adb shell settings put system screen_off_timeout 600000
-adb shell "su 0 setprop persist.sys.timezone America/Sao_Paulo"; if [ "$PARTE" = alarmes ]; then hora 010406002027.00; fi
+adb shell cmd alarm set-timezone America/Sao_Paulo
+if [ "$PARTE" = alarmes ]; then # Se o fuso ainda não pegou, a hora sai errada e os alarmes seguintes são marcados para outro dia.
+  for _ in 1 2 3 4 5; do hora 010406002027.00; sleep 2; [ "$(adb shell date +%H%z | tr -d '\r')" = 06-0300 ] && break; done; adb shell date
+fi
 adb install -r "$2"; adb install -r "$3"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 [ "$PARTE" = pagina ] || for c in READ WRITE; do adb shell pm grant $P android.permission.${c}_CALENDAR; done
@@ -29,10 +32,10 @@ if [ "$PARTE" = alarmes ]; then
 
 echo "--- alarme com missão: sem botões no aviso e sem permissão de abrir por cima"
 adb shell appops set $P SYSTEM_ALERT_WINDOW deny
-adb shell input keyevent 3; hora 010406092027.55; sleep 1; adb shell input keyevent 223
+adb shell input keyevent 3; hora 010406092027.50; sleep 1; adb shell input keyevent 223; sleep 5
 verifica "a tela do alarme com missão vem junto com o som, não 10 s depois" espera_frente AlarmeActivity 9; foto 3-missao
 adb logcat -d -s Central:I | grep "tela do alarme em" | tail -1
-verifica "em menos de 3 s" bash -c "adb logcat -d -s Central:I | grep -oP 'tela do alarme em \K[0-9]+' | tail -1 | awk '{exit !(\$1<3000)}'"
+verifica "em menos de 3 s" bash -c "adb logcat -d -s Central:I | grep -oP 'tela do alarme em \K[0-9]+' | tail -1 | awk '{t=\$1} END{exit !(t>0 && t<3000)}'"
 toca "Parar"; sleep 1; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
 
 echo "--- alarme com a tela apagada"
@@ -55,7 +58,7 @@ verifica "cobra de novo depois de 20 min" bash -c "adb shell dumpsys notificatio
 adb shell cmd statusbar expand-notifications; sleep 2; foto 5-aviso
 toca Feito; foto 5b-tocou; adb shell cmd statusbar collapse
 adb shell am start -n $P/.MainActivity >/dev/null
-verifica "Feito na notificação marca a meta" tem "feito às" 25; foto 6-feito
+verifica "Feito na notificação marca a meta" tem "feito às" 25; foto 6-feito; tela | grep -oP 'text="\K[^"]+' | head -30
 
 elif [ "$PARTE" = pagina ]; then
 echo "--- página, documentos e agenda"
