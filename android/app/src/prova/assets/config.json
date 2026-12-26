@@ -9,6 +9,14 @@
    "tipo": "alarme"
   },
   {
+   "id": "missao",
+   "titulo": "Alarme com missão",
+   "texto": "Ler o código.",
+   "hora": "06:10",
+   "tipo": "alarme",
+   "codigo": true
+  },
+  {
    "id": "foco",
    "titulo": "Bloco de foco",
    "texto": "Celular longe da mesa.",

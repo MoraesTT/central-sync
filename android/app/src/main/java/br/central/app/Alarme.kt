@@ -1,6 +1,7 @@
 package br.central.app
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
@@ -18,7 +19,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
+import android.os.SystemClock
 import android.os.Vibrator
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
@@ -52,30 +55,36 @@ class AlarmeService : Service() {
     private val h = Handler(Looper.getMainLooper())
     private var id = ""
     private var vez = 0
-    private var alto = true
+    private var nivel = 1f
 
     override fun onBind(i: Intent?) = null
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         when (i?.action) {
             "parar" -> { encerrar(); return START_NOT_STICKY }
-            "adiar" -> { adiar(1); return START_NOT_STICKY }
+            "adiar" -> { val texto = i.getStringExtra("texto").orEmpty(); if (texto.isNotEmpty()) esperando(texto); adiar(1, i.getIntExtra("min", 10)); return START_NOT_STICKY }
             "conferir" -> { Dados.item(id)?.let { Agenda.deNovo(this, it, 5, 0, conf = true) }; encerrar(); return START_NOT_STICKY }
         }
         val conf = i?.getBooleanExtra("conf", false) == true; vez = i?.getIntExtra("vez", 0) ?: 0
         val item = Dados.item(i?.getStringExtra("id"))
         id = item?.id ?: id
-        val tela = PendingIntent.getActivity(this, 2, Intent(this, AlarmeActivity::class.java).setAction("$id:$conf").putExtra("id", id).putExtra("conf", conf).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val abre = Intent(this, AlarmeActivity::class.java).setAction("$id:$conf").putExtra("id", id).putExtra("conf", conf).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val tela = PendingIntent.getActivity(this, 2, abre, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun botao(a: String) = PendingIntent.getService(this, 0, Intent(this, AlarmeService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, Agenda.ALARMES).setSmallIcon(R.drawable.ic_aviso)
             .setContentTitle(if (conf) "Levantou mesmo?" else item?.titulo ?: "Alarme").setContentText(if (conf) "Sem resposta, o alarme toca de novo." else item?.texto)
             .setCategory(Notification.CATEGORY_ALARM).setOngoing(true)
             .setContentIntent(tela).setFullScreenIntent(tela, true)
+            // Sem isto o Android 12+ segura até 10 s o aviso de serviço sem botões (o alarme com missão), e a tela cheia vem junto com o aviso.
+            .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .apply { if (!conf && item?.codigo != true) { addAction(Notification.Action.Builder(null, "Adiar 10 min", botao("adiar")).build()); addAction(Notification.Action.Builder(null, "Parar", botao("parar")).build()) } }.build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(9, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED) else startForeground(9, n)
         if (item == null) { encerrar(); return START_NOT_STICKY }
         h.removeCallbacksAndMessages(null)
-        tocando = true; atual = this; alto = true
+        Agenda.cancelarExtra(this, id); getSystemService(NotificationManager::class.java).cancel(ESPERA)
+        tocando = true; atual = this; nivel = 1f; desde = SystemClock.elapsedRealtime()
+        // Com o celular em uso, a tela cheia do aviso vira só uma faixa no topo: quem pode aparecer sobre os outros apps abre direto.
+        if (Settings.canDrawOverlays(this)) try { startActivity(abre) } catch (e: Exception) { Diario.anotar("alarme: não abriu direto, ${e.javaClass.simpleName}") }
         if (conf) {
             getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE))
             // A página conta os mesmos 100 segundos e troca a tela sozinha.
@@ -91,9 +100,10 @@ class AlarmeService : Service() {
         if (trava != null) return
         trava = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "central:alarme").apply { acquire(11 * 60_000L) }
         val attr = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0), attr)
-        ligarSom(attr)
+        vibrar(); ligarSom(attr)
     }
+
+    private fun vibrar() { getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
 
     /** O toque do sistema pode falhar (logo depois de ligar o aparelho, por exemplo): aí vai o toque do app, depois um bipe, e tenta de novo. */
     private fun ligarSom(attr: AudioAttributes) {
@@ -103,7 +113,7 @@ class AlarmeService : Service() {
             if (uri == null) continue
             val m = MediaPlayer()
             try {
-                m.setAudioAttributes(attr); m.setDataSource(this, uri); m.isLooping = true; m.prepare(); m.start(); som = m; volume(alto)
+                m.setAudioAttributes(attr); m.setDataSource(this, uri); m.isLooping = true; m.prepare(); m.start(); som = m; volume(nivel)
                 bipe?.release(); bipe = null
                 Log.i("Central", "alarme tocando som=true ($nome)")
                 Diario.anotar("alarme com som ($nome)")
@@ -114,10 +124,22 @@ class AlarmeService : Service() {
         h.postDelayed({ ligarSom(attr) }, 3000)
     }
 
-    /** Mais baixo enquanto a câmera procura o código. */
-    private fun volume(sim: Boolean) { alto = sim; val v = if (sim) 1f else .2f; try { som?.setVolume(v, v) } catch (_: IllegalStateException) { } }
+    /** Mais baixo durante a missão; zero enquanto a pessoa escolhe se espera. O silêncio nunca dura: volta sozinho se a página não disser nada. */
+    private fun volume(v: Float) {
+        if (v == 0f) getSystemService(Vibrator::class.java)?.cancel() else if (nivel == 0f) vibrar()
+        nivel = v; h.removeCallbacks(volta); if (v == 0f) h.postDelayed(volta, 45_000L)
+        try { som?.setVolume(v, v) } catch (_: IllegalStateException) { }
+    }
+    private val volta = Runnable { volume(1f) }
 
-    private fun adiar(n: Int) { Dados.item(id)?.let { Agenda.deNovo(this, it, 10, n) }; encerrar() }
+    private fun adiar(n: Int, min: Int = 10) { Dados.item(id)?.let { Agenda.deNovo(this, it, min.toLong(), n) }; encerrar() }
+
+    /** Entre uma missão e outra: diz o que falta. Tocar no aviso faz agora. */
+    private fun esperando(texto: String) {
+        val ja = PendingIntent.getForegroundService(this, 3, Intent(this, AlarmeService::class.java).setAction("ja:$id").putExtra("id", id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        getSystemService(NotificationManager::class.java).notify(ESPERA, Notification.Builder(this, Agenda.ALARMES).setSmallIcon(R.drawable.ic_aviso)
+            .setContentTitle(texto).setContentText("Toque para fazer agora.").setCategory(Notification.CATEGORY_ALARM).setOngoing(true).setContentIntent(ja).build())
+    }
 
     private fun encerrar() {
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
@@ -136,7 +158,11 @@ class AlarmeService : Service() {
     companion object {
         @Volatile var tocando = false; private set
         private var atual: AlarmeService? = null
-        fun volume(alto: Boolean) { atual?.run { h.post { volume(alto) } } }
+        private const val ESPERA = 10
+        private var desde = 0L
+        fun volume(v: Float) { atual?.run { h.post { volume(v) } } }
+        /** Há quanto tempo o som começou: vai para o relatório quando a tela aparece. */
+        fun atraso() = SystemClock.elapsedRealtime() - desde
     }
 }
 
@@ -148,21 +174,24 @@ class AlarmeActivity : ComponentActivity() {
     private var margens = 0 to 0
     private val vigia = object : Runnable { override fun run() { if (!AlarmeService.tocando) finish() else h.postDelayed(this, 700) } }
 
-    private fun mandar(a: String) { startService(Intent(this, AlarmeService::class.java).setAction(a)); finish() }
+    private var botoes by mutableStateOf(false)
+    private fun mandar(a: String, min: Int = 10, texto: String = "") { startService(Intent(this, AlarmeService::class.java).setAction(a).putExtra("min", min).putExtra("texto", texto)); finish() }
     private val item get() = Dados.item(intent.getStringExtra("id"))
 
     /** O que a tela do alarme pode pedir. */
     inner class Pedidos {
-        @JavascriptInterface fun pronta() = runOnUiThread { h.removeCallbacks(reserva); simples.visibility = View.GONE }
-        @JavascriptInterface fun volume(alto: Boolean) = AlarmeService.volume(alto)
+        @JavascriptInterface fun pronta() = runOnUiThread { h.removeCallbacks(reserva); simples.visibility = View.GONE; Diario.anotar("alarme: missão pronta em ${AlarmeService.atraso()} ms") }
+        @JavascriptInterface fun volume(alto: Boolean) = AlarmeService.volume(if (alto) 1f else .2f)
+        @JavascriptInterface fun cala() = AlarmeService.volume(0f)
         @JavascriptInterface fun para(conferir: Boolean) = runOnUiThread { mandar(if (conferir) "conferir" else "parar") }
-        @JavascriptInterface fun adia() = runOnUiThread { mandar("adiar") }
+        @JavascriptInterface fun adia(min: Int, texto: String) = runOnUiThread { mandar("adiar", min.coerceIn(1, 60), texto) }
         @JavascriptInterface fun margens() = this@AlarmeActivity.margens.let { "{\"t\":${it.first},\"b\":${it.second}}" }
     }
-    private val reserva = Runnable { Diario.anotar("alarme: tela simples"); simples.visibility = View.VISIBLE }
+    private val reserva = Runnable { Diario.anotar("alarme: tela simples"); botoes = true; simples.visibility = View.VISIBLE }
 
     private fun carregar() {
-        simples.visibility = View.GONE; h.removeCallbacks(reserva); h.postDelayed(reserva, 6000)
+        // Hora e nome aparecem na hora, desenhados pelo celular; a página entra por cima quando estiver pronta.
+        botoes = false; simples.visibility = View.VISIBLE; h.removeCallbacks(reserva); h.postDelayed(reserva, 6000)
         web.loadUrl("${Pagina.INICIO}alarme.html?id=${Uri.encode(intent.getStringExtra("id"))}&conf=${intent.getBooleanExtra("conf", false)}")
     }
 
@@ -180,10 +209,11 @@ class AlarmeActivity : ComponentActivity() {
                 override fun onConsoleMessage(m: ConsoleMessage): Boolean { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Diario.anotar("alarme: erro na linha ${m.lineNumber()}"); return true }
             }
         }
-        simples = ComposeView(this).apply { visibility = View.GONE; setContent { Simples() } }
+        simples = ComposeView(this).apply { setContent { Simples() } }
         setContentView(FrameLayout(this).apply { addView(web, FrameLayout.LayoutParams(-1, -1)); addView(simples, FrameLayout.LayoutParams(-1, -1)) })
         Pagina.margens(web) { t, k -> margens = t to k; web.evaluateJavascript("window.centralMargens&&window.centralMargens($t,$k)", null) }
         carregar(); h.postDelayed(vigia, 1500)
+        Log.i("Central", "tela do alarme em ${AlarmeService.atraso()} ms"); Diario.anotar("alarme: tela em ${AlarmeService.atraso()} ms")
     }
 
     override fun onNewIntent(i: Intent) {
@@ -198,11 +228,13 @@ class AlarmeActivity : ComponentActivity() {
         var hora by remember { mutableStateOf(LocalTime.now()) }
         LaunchedEffect(Unit) { while (true) { delay(1000); hora = LocalTime.now() } }
         Text(hora.truncatedTo(ChronoUnit.MINUTES).toString(), style = Titulo, fontSize = 104.sp, lineHeight = 108.sp, letterSpacing = (-4).sp)
-        Text(item?.titulo ?: "Alarme", Modifier.padding(top = 18.dp), style = Titulo)
+        Text(if (intent.getBooleanExtra("conf", false)) "Levantou mesmo?" else item?.titulo ?: "Alarme", Modifier.padding(top = 18.dp), style = Titulo)
         if (!item?.texto.isNullOrBlank()) Text(item!!.texto, Modifier.padding(top = 10.dp))
         Spacer(Modifier.weight(1f))
-        Botao("Adiar 10 min", Tinta.White, Tinta(0xFF0B1540)) { mandar("adiar") }
-        Spacer(Modifier.height(12.dp))
-        Botao("Parar", Tinta(0x33FFFFFF), Tinta.White) { mandar("parar") }
+        if (botoes) {
+            Botao("Adiar 10 min", Tinta.White, Tinta(0xFF0B1540)) { mandar("adiar") }
+            Spacer(Modifier.height(12.dp))
+            Botao("Parar", Tinta(0x33FFFFFF), Tinta.White) { mandar("parar") }
+        }
     }
 }

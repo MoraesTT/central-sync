@@ -27,6 +27,14 @@ adb shell am start -W -n $P/.MainActivity >/dev/null
 verifica "a página abre e fala com o celular" tem "Central pronta" 40; foto 1-pagina
 if [ "$PARTE" = alarmes ]; then
 
+echo "--- alarme com missão: sem botões no aviso e sem permissão de abrir por cima"
+adb shell appops set $P SYSTEM_ALERT_WINDOW deny
+adb shell input keyevent 3; hora 010406092027.55; sleep 1; adb shell input keyevent 223
+verifica "a tela do alarme com missão vem junto com o som, não 10 s depois" espera_frente AlarmeActivity 9; foto 3-missao
+adb logcat -d -s Central:I | grep "tela do alarme em" | tail -1
+verifica "em menos de 3 s" bash -c "adb logcat -d -s Central:I | grep -oP 'tela do alarme em \K[0-9]+' | tail -1 | awk '{exit !(\$1<3000)}'"
+toca "Parar"; sleep 1; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
+
 echo "--- alarme com a tela apagada"
 adb shell input keyevent 3; hora 010406292027.50; sleep 2; adb shell input keyevent 223
 sleep 14
@@ -36,9 +44,8 @@ verifica "sem resposta da página, entra a tela simples" tem "Adiar 10 min" 10; 
 verifica "soneca desliga o som" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
 hora 010406412027.30; sleep 4
-# Com o celular em uso, o Android mostra o alarme como faixa no topo, não em tela cheia.
 verifica "soneca toca de novo" bash -c "adb shell dumpsys activity services $P | grep -q AlarmeService"
-adb shell cmd statusbar expand-notifications; sleep 2; foto 4b-alarme-em-uso; toca "Parar"; adb shell cmd statusbar collapse
+verifica "com o celular em uso, a tela do alarme abre sozinha" espera_frente AlarmeActivity 5; foto 4b-alarme-em-uso; tem "Parar" 10; toca "Parar"
 
 echo "--- aviso com Feito"
 adb shell am force-stop com.google.android.apps.nexuslauncher; adb shell input keyevent 3; hora 010407592027.55; sleep 12
@@ -64,6 +71,9 @@ adb shell content query --uri content://com.android.calendar/reminders | tee /de
 adb shell pm grant $P android.permission.CAMERA; toca "Tocar alarme"; sleep 2; adb shell input keyevent 223
 verifica "alarme de teste toca com a tela apagada" espera_frente AlarmeActivity 25; foto 21-alarme
 verifica "a tela do alarme é a da página" tem "Página de exemplo" 6; verifica "a câmera abre na tela do alarme" tem "Câmera: ok" 12; foto 21b-camera
+toca "Esperar 5 min"; sleep 2; verifica "a pausa entre missões cala o alarme" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
+adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1; adb shell cmd statusbar expand-notifications; verifica "e o aviso diz o que falta" tem "Faltam 3 contas" 5; toca "Faltam 3 contas"
+verifica "tocar no aviso faz agora" espera_frente AlarmeActivity 8; adb shell cmd statusbar collapse
 toca "Desligar pela página"; sleep 2; verifica "a página desliga o alarme" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
 adb logcat -d > "$OUT/logcat.txt"; grep -E " Central *: " "$OUT/logcat.txt" | cut -c1-200 | tail -20
