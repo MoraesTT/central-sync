@@ -224,17 +224,17 @@ class AlarmeActivity : ComponentActivity() {
     override fun onDestroy() { h.removeCallbacksAndMessages(null); web.destroy(); super.onDestroy() }
 
     @Composable
-    private fun Simples() = Ceu {
+    private fun Simples() = Tela {
         var hora by remember { mutableStateOf(LocalTime.now()) }
         LaunchedEffect(Unit) { while (true) { delay(1000); hora = LocalTime.now() } }
-        Text(hora.truncatedTo(ChronoUnit.MINUTES).toString(), style = Titulo, fontSize = 104.sp, lineHeight = 108.sp, letterSpacing = (-4).sp)
+        Text(hora.truncatedTo(ChronoUnit.MINUTES).toString(), style = Titulo, fontSize = 88.sp, lineHeight = 92.sp, letterSpacing = (-3).sp)
         Text(if (intent.getBooleanExtra("conf", false)) "Levantou mesmo?" else item?.titulo ?: "Alarme", Modifier.padding(top = 18.dp), style = Titulo)
         if (!item?.texto.isNullOrBlank()) Text(item!!.texto, Modifier.padding(top = 10.dp))
         Spacer(Modifier.weight(1f))
         if (botoes) {
-            Botao("Adiar 10 min", Tinta.White, Tinta(0xFF0B1540)) { mandar("adiar") }
+            Botao("Adiar 10 min", Claro, Grafite) { mandar("adiar") }
             Spacer(Modifier.height(12.dp))
-            Botao("Parar", Tinta(0x33FFFFFF), Tinta.White) { mandar("parar") }
+            Botao("Parar", Grafite, Claro) { mandar("parar") }
         }
     }
 }

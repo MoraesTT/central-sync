@@ -115,6 +115,9 @@ private fun doXiaomi(c: Context, id: String, nome: String, porque: String, op: I
     return Pendencia(id, nome, porque, v ?: Dados.confirmado(chave), if (v == null) chave else null, abrir)
 }
 
+/** Direto na chave deste app; onde o aparelho não aceita, a lista de apps. */
+private fun abrirUso(c: Context) = try { c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${c.packageName}"))) } catch (e: Exception) { abrir(c, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+
 fun abrir(c: Context, i: Intent) = try { c.startActivity(i) } catch (e: Exception) { Toast.makeText(c, "Não consegui abrir essa tela neste celular.", Toast.LENGTH_LONG).show() }
 
 @SuppressLint("BatteryLife")
@@ -135,7 +138,7 @@ fun pendencias(c: MainActivity): List<Pendencia> {
         }
         if (Dados.config.itens.any { it.ativo && it.camera }) add(Pendencia("camera", "Câmera", "Ler o código que desliga o alarme.", Pagina.podeCamera(c)) { c.pedirPermissao(Manifest.permission.CAMERA) })
         if (Dados.config.freio.ligado) {
-            add(Pendencia("uso", "Acesso ao uso", "Saber quando o Instagram abre.", Permissoes.uso(c)) { abrir(c, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
+            add(Pendencia("uso", "Acesso ao uso", "Saber que app está na tela. Sem isto nada é bloqueado.", Permissoes.uso(c)) { abrirUso(c) })
             if (Xiaomi.eh) add(doXiaomi(c, "janelas", "Janelas em segundo plano", "Sem isto o bloqueio não aparece. A chave se chama \"Abrir novas janelas enquanto executa em segundo plano\".", Xiaomi.JANELAS) { abrir(c, Xiaomi.permissoes(c)) })
             add(Pendencia("sobrepor", "Aparecer sobre outros apps", "Cobrir o app bloqueado.", Permissoes.sobrepor(c)) { abrir(c, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pacote)) })
             if (BuildConfig.TEM_BARREIRA && Dados.config.freio.barrarReels) add(Pendencia("reels", "Acessibilidade", "Reconhecer a tela do Reels. O app lê só Instagram e YouTube.", Barreira.ligada(c)) { abrir(c, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })

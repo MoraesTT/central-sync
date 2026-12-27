@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.time.LocalDateTime
 
 object Permissoes {
@@ -101,7 +103,7 @@ class FreioService : Service() {
         startActivity(Intent(this, BloqueioActivity::class.java).putExtra("pkg", naTela).putExtra("motivo", m.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
     }
 
-    /** Uma vez por dia e por motivo, quando faltam cinco minutos para a porta descer. */
+    /** Uma vez por dia e por motivo, quando faltam cinco minutos para fechar. */
     private fun avisar(f: Freio, pkg: String, usoSeg: Long) {
         val agora = LocalDateTime.now(); val app = f.apps.firstOrNull { it.pkg == pkg && it.ativo } ?: return
         if (!f.ligado || Regras.decidir(f, pkg, agora, usoSeg) != null) return
@@ -113,7 +115,7 @@ class FreioService : Service() {
         }
         if (Dados.conta(nome) > 0) return
         Dados.contar(nome)
-        val n = Notification.Builder(this, Agenda.AVISOS).setSmallIcon(R.drawable.ic_aviso).setContentTitle(titulo).setContentText("Depois a porta desce.").setContentIntent(Agenda.abrirApp(this, "freio")).setAutoCancel(true).setTimeoutAfter(60_000).build()
+        val n = Notification.Builder(this, Agenda.AVISOS).setSmallIcon(R.drawable.ic_aviso).setContentTitle(titulo).setContentText("Depois ele fecha.").setContentIntent(Agenda.abrirApp(this, "freio")).setAutoCancel(true).setTimeoutAfter(60_000).build()
         getSystemService(android.app.NotificationManager::class.java).notify("freio", 7, n)
     }
 
@@ -158,17 +160,24 @@ class BloqueioActivity : ComponentActivity() {
             val agora = remember(pedido) { LocalDateTime.now() }
             val abre = remember(pedido) { if (limite == 0) null else Regras.abreEm(f, pkg, agora, Dados.uso(pkg)) }
             BackHandler { sair() }
-            Portao(
-                app?.nome ?: "App",
-                when { abre == null -> "Fechado"; abre.toLocalDate() == agora.toLocalDate() -> "Fechado. Abre às"; else -> "Abre amanhã às" },
-                abre?.toLocalTime()?.let(::horaCurta),
-                when {
-                    motivo == Motivo.TRANCADO -> "Você trancou."
-                    motivo == Motivo.HORARIO -> f.janelas.firstOrNull { it.contem(agora) }?.let { "Você fechou das ${horaCurta(it.de)} às ${horaCurta(it.ate)}." } ?: "Fora do horário."
-                    limite == 0 -> "Você escolheu zero minutos por dia."
-                    else -> "Os $limite minutos de hoje acabaram."
-                },
-            ) { sair() }
+            Tela {
+                Text(app?.nome ?: "App", fontWeight = FontWeight(600), color = Cinza)
+                Text(
+                    when { abre == null -> "Fechado"; abre.toLocalDate() == agora.toLocalDate() -> "Abre às ${horaCurta(abre.toLocalTime())}"; else -> "Abre amanhã às ${horaCurta(abre.toLocalTime())}" },
+                    Modifier.padding(top = 8.dp, bottom = 12.dp), style = Titulo, fontSize = 46.sp, lineHeight = 52.sp, letterSpacing = (-1).sp,
+                )
+                Text(
+                    when {
+                        motivo == Motivo.TRANCADO -> "Você trancou."
+                        motivo == Motivo.HORARIO -> f.janelas.firstOrNull { it.contem(agora) }?.let { "Você fechou das ${horaCurta(it.de)} às ${horaCurta(it.ate)}." } ?: "Fora do horário."
+                        limite == 0 -> "Você escolheu zero minutos por dia."
+                        else -> "Os $limite minutos de hoje acabaram."
+                    },
+                    color = Cinza,
+                )
+                Spacer(Modifier.weight(1f))
+                Botao("Sair", Claro, Grafite) { sair() }
+            }
         }
     }
 }
