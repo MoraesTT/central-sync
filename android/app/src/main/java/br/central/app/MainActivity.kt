@@ -57,6 +57,14 @@ class MainActivity : ComponentActivity() {
     }
     fun ligarBanco(c: String) { codigo = c; try { arquivoBanco.launch(arrayOf("*/*")) } catch (e: Exception) { codigo = "" } }
 
+    private val arquivoSom = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) Thread {
+            val r = try { val (id, nome) = Sons.importar(this, u); JSONObject().put("id", id).put("nome", nome) } catch (e: Exception) { Diario.anotar("música: ${e.javaClass.simpleName}"); JSONObject().put("erro", if (e.message == "grande") "Essa música é grande demais. O limite é 60 MB." else "O celular não consegue tocar esse arquivo.") }
+            runOnUiThread { js("window.centralSom&&window.centralSom($r)") }
+        }.start()
+    }
+    fun escolherSom() = try { arquivoSom.launch(arrayOf("audio/*")) } catch (e: Exception) { js("window.centralSom&&window.centralSom({\"erro\":\"Este celular não abriu a lista de músicas.\"})") }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
@@ -96,7 +104,7 @@ class MainActivity : ComponentActivity() {
     private fun js(s: String) = web.evaluateJavascript(s, null)
     private fun avisarPagina() = js("window.centralVolta&&window.centralVolta()")
     override fun onResume() { super.onResume(); FreioService.ajustar(this); Gastos.aoAbrir(this); web.onResume() }
-    override fun onPause() { web.onPause(); super.onPause() }
+    override fun onPause() { Sons.parar(); web.onPause(); super.onPause() }
     /** Também depois de baixar a cortina de avisos, onde dá para tocar em "Feito". */
     override fun onWindowFocusChanged(tem: Boolean) { super.onWindowFocusChanged(tem); if (tem) avisarPagina() }
     override fun onDestroy() { Gastos.aoMudar = null; web.destroy(); super.onDestroy() }
@@ -137,7 +145,7 @@ fun pendencias(c: MainActivity): List<Pendencia> {
             add(doXiaomi(c, "inicio", "Início automático", "Para o app voltar sozinho. O celular pode desligar isto a cada atualização.", Xiaomi.INICIO) { abrir(c, Xiaomi.inicio()) })
         }
         if (Dados.config.itens.any { it.ativo && it.camera }) add(Pendencia("camera", "Câmera", "Ler o código que desliga o alarme.", Pagina.podeCamera(c)) { c.pedirPermissao(Manifest.permission.CAMERA) })
-        if (Dados.config.freio.ligado) {
+        if (Dados.config.freio.run { ligado || puxao > 0 }) {
             add(Pendencia("uso", "Acesso ao uso", "Saber que app está na tela. Sem isto nada é bloqueado.", Permissoes.uso(c)) { abrirUso(c) })
             if (Xiaomi.eh) add(doXiaomi(c, "janelas", "Janelas em segundo plano", "Sem isto o bloqueio não aparece. A chave se chama \"Abrir novas janelas enquanto executa em segundo plano\".", Xiaomi.JANELAS) { abrir(c, Xiaomi.permissoes(c)) })
             add(Pendencia("sobrepor", "Aparecer sobre outros apps", "Cobrir o app bloqueado.", Permissoes.sobrepor(c)) { abrir(c, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pacote)) })

@@ -28,6 +28,10 @@ data class Item(
     val codigo: Boolean = false,
     /** Uma das missões é ler um código. */
     val camera: Boolean = false,
+    /** Arquivo do toque; vazio = o de sempre. */
+    val som: String = "",
+    /** Em vez de um aviso parado, uma barra que anda por estes minutos. */
+    val barra: Int = 0,
 ) {
     fun valeEm(d: LocalDate) = d != pula && (if (uma != null) d == uma else dias.isEmpty() || d.dayOfWeek.value in dias)
 }
@@ -54,6 +58,9 @@ data class Freio(
     val janelas: List<Janela> = emptyList(),
     /** "Trancar agora": até quando, em milissegundos. */
     val tranca: Long = 0,
+    /** De quantos em quantos minutos seguidos no app chamar a atenção; 0 = nunca. Vale também com o bloqueio desligado. */
+    val puxao: Int = 0,
+    val frases: List<String> = emptyList(),
 )
 
 /** Regra mais frouxa que só passa a valer em [em] (milissegundos). */
@@ -82,9 +89,11 @@ object Regras {
     /** null = deixa abrir. */
     fun decidir(f: Freio, pkg: String, agora: LocalDateTime, usoSeg: Long): Motivo? {
         val app = f.apps.firstOrNull { it.pkg == pkg && it.ativo }
-        if (!f.ligado || app == null) return null
-        if (app.limite == 0) return Motivo.LIMITE
+        if (app == null) return null
+        if (f.ligado && app.limite == 0) return Motivo.LIMITE
+        // Quem trancou de propósito trancou, mesmo com o bloqueio do dia desligado.
         if (f.tranca > ms(agora)) return Motivo.TRANCADO
+        if (!f.ligado) return null
         if (f.janelas.any { it.contem(agora) }) return Motivo.HORARIO
         return if (usoSeg >= app.limite * 60L) Motivo.LIMITE else null
     }
@@ -132,7 +141,7 @@ object Json {
     fun lerItem(it: JSONObject) = Item(
         it.getString("id"), it.getString("titulo"), it.optString("texto"), LocalTime.parse(it.getString("hora")),
         dias(it.optJSONArray("dias")), it.optString("tipo") == "alarme", it.optBoolean("meta"), it.optBoolean("cobrar"), it.optBoolean("ativo", true),
-        dia(it, "uma"), dia(it, "pula"), it.optBoolean("codigo"), it.optBoolean("camera"),
+        dia(it, "uma"), dia(it, "pula"), it.optBoolean("codigo"), it.optBoolean("camera"), it.optString("som"), it.optInt("barra"),
     )
     private fun dia(o: JSONObject, k: String) = o.optString(k).takeIf { it.length == 10 }?.let(LocalDate::parse)
 
@@ -140,7 +149,7 @@ object Json {
         f.optBoolean("ligado", true), f.optBoolean("barrarReels", true),
         f.optJSONArray("apps").objetos().map { AppFreado(it.getString("pkg"), it.getString("nome"), it.optInt("limite", 20), it.optBoolean("ativo", true)) },
         f.optJSONArray("janelas").objetos().map { Janela(it.getString("nome"), LocalTime.parse(it.getString("de")), LocalTime.parse(it.getString("ate")), dias(it.optJSONArray("dias")), it.optBoolean("ativo", true)) },
-        f.optLong("tranca"),
+        f.optLong("tranca"), f.optInt("puxao"), f.optJSONArray("frases").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) } },
     )
     fun lerDepois(a: JSONArray?) = a.objetos().map { Depois(it.getLong("em"), lerFreio(it.getJSONObject("freio"))) }.sortedBy { it.em }
 
@@ -157,7 +166,7 @@ object Json {
         )
     }
 
-    private fun freio(f: Freio) = JSONObject().put("ligado", f.ligado).put("barrarReels", f.barrarReels).put("tranca", f.tranca)
+    private fun freio(f: Freio) = JSONObject().put("ligado", f.ligado).put("barrarReels", f.barrarReels).put("tranca", f.tranca).put("puxao", f.puxao).put("frases", JSONArray(f.frases))
         .put("apps", JSONArray(f.apps.map { JSONObject().put("pkg", it.pkg).put("nome", it.nome).put("limite", it.limite).put("ativo", it.ativo) }))
         .put("janelas", JSONArray(f.janelas.map { JSONObject().put("nome", it.nome).put("de", it.de.toString()).put("ate", it.ate.toString()).put("dias", JSONArray(it.dias.sorted())).put("ativo", it.ativo) }))
 
@@ -165,7 +174,7 @@ object Json {
         .put("link", c.link)
         .put("itens", JSONArray(c.itens.map {
             JSONObject().put("id", it.id).put("titulo", it.titulo).put("texto", it.texto).put("hora", it.hora.toString()).put("dias", JSONArray(it.dias.sorted()))
-                .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo).put("codigo", it.codigo).put("camera", it.camera)
+                .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo).put("codigo", it.codigo).put("camera", it.camera).put("som", it.som).put("barra", it.barra)
                 .apply { it.uma?.let { d -> put("uma", d.toString()) }; it.pula?.let { d -> put("pula", d.toString()) } }
         }))
         .put("freio", freio(c.freio))

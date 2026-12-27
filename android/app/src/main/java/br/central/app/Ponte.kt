@@ -33,6 +33,7 @@ class Ponte(private val a: MainActivity) {
             .put("itens", cfg.getJSONArray("itens")).put("freio", cfg.getJSONObject("freio"))
             .put("uso", JSONObject().apply { Dados.config.freio.apps.forEach { put(it.pkg, Dados.uso(it.pkg)) } })
             .put("reels", Dados.conta("reels")).put("feitos", JSONObject().apply { ids.forEach { put(it, Dados.feitoEm(it, hoje) ?: return@forEach) } })
+            .put("tempo", Dados.corrida?.takeIf { it.fim > System.currentTimeMillis() }?.let(Tempo::gravar) ?: JSONObject.NULL).put("terminados", JSONArray(Dados.terminados()))
             .put("trancado", Dados.trancado()?.name ?: JSONObject.NULL).put("agenda", Calendario.pode(a))
             .put("pend", JSONArray(pendencias(a).map { JSONObject().put("id", it.id).put("nome", it.nome).put("porque", it.porque).put("ok", it.ok).put("confirmar", it.confirmar != null) }))
             .toString()
@@ -58,6 +59,16 @@ class Ponte(private val a: MainActivity) {
         if (sim) { Agenda.cancelarExtra(a, id); a.getSystemService(NotificationManager::class.java).cancel(id, 1) }
     }
     @JavascriptInterface fun testar(alarme: Boolean) = if (alarme) Agenda.deNovo(a, Dados.TESTE.copy(alarme = true), 0, 0, 10) else Agenda.avisar(a, Dados.TESTE, 0)
+
+    // toques
+    @JavascriptInterface fun escolheSom() = a.runOnUiThread { a.escolherSom() }
+    @JavascriptInterface fun apagaSom(id: String) = Sons.apagar(a, id)
+    @JavascriptInterface fun provaSom(id: String) = responde { Sons.provar(a, id) }
+    @JavascriptInterface fun paraSom() = Sons.parar()
+
+    // tempo correndo
+    @JavascriptInterface fun tempo(titulo: String, min: Int, id: String) = a.runOnUiThread { Tempo.comecar(a, Tempo.ESTUDO, titulo.take(60), min, id) }
+    @JavascriptInterface fun paraTempo() = a.runOnUiThread { Tempo.parar(a) }
 
     // freio
     /** [depois]: regras mais frouxas que só valem daqui a 12 horas, cada uma com sua hora. */

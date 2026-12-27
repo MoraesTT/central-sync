@@ -2,6 +2,7 @@ package br.central.app
 
 import android.app.AppOpsManager
 import android.app.Notification
+import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -54,7 +55,7 @@ class FreioService : Service() {
     override fun onBind(i: Intent?) = null
 
     private val tela = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { h.removeCallbacks(passo); if (i.action == Intent.ACTION_SCREEN_ON) { ultimo = SystemClock.elapsedRealtime(); h.post(passo) } else descarregar() }
+        override fun onReceive(c: Context, i: Intent) { h.removeCallbacks(passo); if (i.action == Intent.ACTION_SCREEN_ON) { ultimo = SystemClock.elapsedRealtime(); voltou(); h.post(passo) } else { descarregar(); saiu() } }
     }
 
     override fun onCreate() {
@@ -65,7 +66,7 @@ class FreioService : Service() {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
-        val n = Notification.Builder(this, Agenda.FREIO).setSmallIcon(R.drawable.ic_aviso).setContentTitle("Bloqueio ligado").setContentIntent(Agenda.abrirApp(this, "freio")).setOngoing(true).build()
+        val n = Notification.Builder(this, Agenda.FREIO).setSmallIcon(R.drawable.ic_aviso).setContentTitle(if (Dados.config.freio.ligado) "Bloqueio ligado" else "Contando o tempo nos apps").setContentIntent(Agenda.abrirApp(this, "freio")).setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(8, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(8, n)
         ultimo = SystemClock.elapsedRealtime()
         h.removeCallbacks(passo)
@@ -75,7 +76,7 @@ class FreioService : Service() {
 
     private val passo: Runnable = object : Runnable {
         override fun run() {
-            try { olhar(); ultimaVolta = System.currentTimeMillis() } catch (e: Exception) { Log.w("Central", "freio", e); if (falhas++ < 3) Diario.anotar("bloqueio: erro ${e.javaClass.simpleName}") }
+            try { if (Permissoes.uso(this@FreioService)) olhar(); andar(); ultimaVolta = System.currentTimeMillis() } catch (e: Exception) { Log.w("Central", "freio", e); if (falhas++ < 3) Diario.anotar("bloqueio: erro ${e.javaClass.simpleName}") }
             h.postDelayed(this, 1000)
         }
     }
@@ -86,22 +87,63 @@ class FreioService : Service() {
         val ev = getSystemService(UsageStatsManager::class.java).queryEvents(lidoAte - 2000, agoraMs)
         val e = UsageEvents.Event()
         var novo = naTela
-        while (ev.hasNextEvent()) { ev.getNextEvent(e); if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) novo = e.packageName }
+        while (ev.hasNextEvent()) { ev.getNextEvent(e); if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) novo = e.packageName else if (e.eventType == UsageEvents.Event.ACTIVITY_PAUSED && e.packageName == novo) novo = "" }
         lidoAte = agoraMs
         val t = SystemClock.elapsedRealtime()
         val passou = (t - ultimo).coerceIn(0, 3000); ultimo = t
-        if (novo != naTela) { descarregar(); naTela = novo } else if (vigiado(naTela)) { acumulado += passou; if (acumulado >= 5000) descarregar() }
+        if (novo != naTela) { descarregar(); if (vigiado(naTela)) saiu(); naTela = novo; if (vigiado(novo)) { if (novo != sessaoDe) { sessaoDe = novo; sessao = 0; puxoes = 0 } else voltou() } }
+        else if (vigiado(naTela)) { acumulado += passou; sessao += passou; if (acumulado >= 5000) descarregar() }
         if (!vigiado(naTela)) return
         Dados.vencer()
         val f = Dados.config.freio
-        avisar(f, naTela, Dados.uso(naTela) + acumulado / 1000)
-        val m = Regras.decidir(f, naTela, LocalDateTime.now(), Dados.uso(naTela) + acumulado / 1000) ?: return
+        val uso = Dados.uso(naTela) + acumulado / 1000
+        avisar(f, naTela, uso)
+        val m = Regras.decidir(f, naTela, LocalDateTime.now(), uso)
+        if (m == null) { puxar(f, uso); return }
+        saiu()
         if (t - cobriuEm < 2500 || !Permissoes.sobrepor(this)) return
         cobriuEm = t
         Log.i("Central", "bloqueio $naTela $m")
         Diario.anotar("bloqueou $naTela $m")
         startActivity(Intent(this, BloqueioActivity::class.java).putExtra("pkg", naTela).putExtra("motivo", m.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
     }
+
+    // Tempo seguido no mesmo app: sair por menos de dois minutos não zera.
+    private var sessaoDe = ""
+    private var sessao = 0L
+    private var puxoes = 0
+    private var saiuEm = 0L
+    private var minuto = -1L
+    private fun saiu() { saiuEm = SystemClock.elapsedRealtime(); minuto = -1; nm().cancel("freio", 11); nm().cancel("freio", 14) }
+    private fun voltou() { if (saiuEm > 0 && SystemClock.elapsedRealtime() - saiuEm > 120_000) { sessao = 0; puxoes = 0 } }
+    private fun nm() = getSystemService(android.app.NotificationManager::class.java)
+
+    /** Enquanto o app está na tela: uma barra com os minutos de hoje e, de tantos em tantos minutos seguidos, um aviso que desce na frente. */
+    private fun puxar(f: Freio, usoSeg: Long) {
+        val app = f.apps.firstOrNull { it.pkg == naTela } ?: return
+        if (f.puxao <= 0) return
+        val hoje = (usoSeg / 60).toInt(); val seguidos = (sessao / 60_000L).toInt()
+        val sair = PendingIntent.getActivity(this, 5, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        fun Notification.Builder.botoes() = addAction(Tempo.botao("Sair agora", sair)).addAction(Tempo.botao("Trancar 1 hora", Agenda.acao(this@FreioService, "trancar", "")))
+        if (sessao / 60_000L != minuto) {
+            minuto = sessao / 60_000L
+            val teto = if (f.ligado && app.limite in 1..720) app.limite else maxOf(60, hoje)
+            val b = Tempo.barra(this, Agenda.TEMPO, "${app.nome}: $hoje min hoje", if (teto == app.limite) "Faltam ${(teto - hoje).coerceAtLeast(0)} de $teto min." else "$seguidos min seguidos.", hoje, teto).botoes()
+            if (Build.VERSION.SDK_INT >= 36) b.setShortCriticalText("$hoje min")
+            nm().notify("freio", 11, b.build())
+        }
+        if (seguidos / f.puxao <= puxoes) return
+        puxoes = seguidos / f.puxao
+        Log.i("Central", "puxão $naTela $seguidos min"); Diario.anotar("avisou $seguidos min seguidos em $naTela")
+        val texto = f.frases.getOrNull((puxoes - 1) % f.frases.size.coerceAtLeast(1)) ?: "Hora de sair."
+        nm().cancel("freio", 14)
+        nm().notify("freio", 14, Notification.Builder(this, Agenda.DEMAIS).setSmallIcon(R.drawable.ic_aviso).setColor(VERDE).setContentTitle("$seguidos min seguidos no ${app.nome}").setContentText(if (hoje > seguidos) "$texto Hoje já são $hoje." else texto)
+            .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(Agenda.abrirApp(this, "freio")).setAutoCancel(true).setTimeoutAfter(120_000).botoes().build())
+    }
+
+    /** A barra do estudo, do descanso e da hora de deitar anda uma vez por minuto. */
+    private var andouEm = 0L
+    private fun andar() { val m = System.currentTimeMillis() / 60_000L; if (m != andouEm) { andouEm = m; Tempo.mostrar(this) } }
 
     /** Uma vez por dia e por motivo, quando faltam cinco minutos para fechar. */
     private fun avisar(f: Freio, pkg: String, usoSeg: Long) {
@@ -131,7 +173,8 @@ class FreioService : Service() {
         fun ajustar(c: Context) {
             val i = Intent(c, FreioService::class.java)
             try {
-                if (Dados.config.freio.ligado && Permissoes.uso(c)) c.startForegroundService(i) else c.stopService(i)
+                val f = Dados.config.freio
+                if (Permissoes.uso(c) && (f.ligado || f.puxao > 0 || f.tranca > System.currentTimeMillis()) || Dados.corrida != null) c.startForegroundService(i) else c.stopService(i)
             } catch (e: Exception) { Log.w("Central", "freio não iniciou", e); Diario.anotar("bloqueio: não começou, ${e.javaClass.simpleName}") }
         }
     }
@@ -177,6 +220,8 @@ class BloqueioActivity : ComponentActivity() {
                 )
                 Spacer(Modifier.weight(1f))
                 Botao("Sair", Claro, Grafite) { sair() }
+                Spacer(Modifier.height(12.dp))
+                Botao("Abrir a Central", Grafite, Claro) { startActivity(Intent(this@BloqueioActivity, MainActivity::class.java).setAction("aba:freio").putExtra("aba", "freio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
             }
         }
     }

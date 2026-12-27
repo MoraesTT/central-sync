@@ -5,6 +5,7 @@
    "id": "acordar",
    "titulo": "Acordar",
    "texto": "Levanta e bebe água.",
+   "som": "som-teste.mp3",
    "hora": "06:30",
    "tipo": "alarme"
   },
@@ -35,6 +36,7 @@
  "freio": {
   "ligado": true,
   "barrarReels": true,
+  "puxao": 1,
   "apps": [
    {
     "pkg": "com.instagram.android",

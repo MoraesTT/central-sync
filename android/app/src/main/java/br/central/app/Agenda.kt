@@ -18,6 +18,8 @@ object Agenda {
     const val AVISOS = "avisos"
     const val ALARMES = "alarmes"
     const val FREIO = "freio"
+    const val TEMPO = "tempo"
+    const val DEMAIS = "demais"
 
     fun canais(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
@@ -25,6 +27,8 @@ object Agenda {
         // O som do alarme sai do AlarmeService, em volume de alarme; o canal fica mudo para não tocar duas vezes.
         nm.createNotificationChannel(NotificationChannel(ALARMES, "Alarmes", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
         nm.createNotificationChannel(NotificationChannel(FREIO, "Bloqueio ligado", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
+        nm.createNotificationChannel(NotificationChannel(TEMPO, "Tempo correndo", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        nm.createNotificationChannel(NotificationChannel(DEMAIS, "Tempo demais no app", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true); setShowBadge(false) })
     }
 
     private fun intencao(c: Context, id: String, vez: Int, extra: Boolean, conf: Boolean = false) =
@@ -93,7 +97,8 @@ class DisparoReceiver : BroadcastReceiver() {
         Diario.anotar("tocou a hora: ${if (item.alarme) "alarme" else "aviso"} das ${item.hora}${if (vez > 0) ", vez ${vez + 1}" else ""}")
         if (item.alarme || item === Dados.TESTE) {
             c.startForegroundService(Intent(c, AlarmeService::class.java).putExtra("id", id).putExtra("vez", vez).putExtra("conf", i.getBooleanExtra("conf", false)))
-        } else {
+        } else if (item.barra > 0) Tempo.comecar(c, Tempo.CAMA, item.titulo, item.barra)
+        else {
             Agenda.avisar(c, item, vez)
             if (item.meta && item.cobrar && vez < Regras.COBRAR_VEZES) Agenda.deNovo(c, item, Regras.COBRAR_MIN, vez + 1)
         }
@@ -106,6 +111,11 @@ class AcaoReceiver : BroadcastReceiver() {
         when (i.getStringExtra("acao")) {
             "feito" -> { Dados.marcar(id, true); Agenda.cancelarExtra(c, id) }
             "adiar" -> Dados.item(id)?.let { Agenda.deNovo(c, it, 10, 1) }
+            "tempo-fim" -> return Tempo.fim(c)
+            "tempo-parar" -> return Tempo.parar(c)
+            "tempo-estudo" -> return Tempo.comecar(c, Tempo.ESTUDO, "Estudo 1 hora", 60)
+            // Um toque só, com o app já aberto: a trava fecha por cima no segundo seguinte.
+            "trancar" -> { Dados.mudar { it.copy(freio = it.freio.copy(tranca = System.currentTimeMillis() + 3_600_000L)) }; return FreioService.ajustar(c) }
         }
         c.getSystemService(NotificationManager::class.java).cancel(id, 1)
     }

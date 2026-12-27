@@ -49,7 +49,7 @@ jobs:
       - name: Teste no emulador
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.parte == 'freio' && 36 || 35 }} # 36: a barra que anda no aviso só existe a partir dele
           target: google_apis
           arch: x86_64
           profile: pixel_6

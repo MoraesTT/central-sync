@@ -57,11 +57,13 @@ object Relatorio {
 
         parte("Permissões")
         pendencias(a).forEach { linha(it.nome, sim(it.ok) + if (it.confirmar != null) " (dito por você)" else "") }
+        if (Build.VERSION.SDK_INT >= 36) linha("Notificação ao vivo", tenta { sim(a.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications()) })
         // 0 = permitido; outro número = o Android ainda segura "acesso ao uso" e parecidos.
         if (Build.VERSION.SDK_INT >= 33) linha("Configurações restritas", tenta { a.getSystemService(AppOpsManager::class.java).unsafeCheckOpNoThrow("android:access_restricted_settings", Process.myUid(), a.packageName) })
 
         parte("Bloqueio")
         linha("Ligado", sim(cfg.freio.ligado))
+        linha("Aviso de tempo", cfg.freio.puxao.let { if (it == 0) "desligado" else "a cada $it min" })
         linha("Serviço", FreioService.ultimaVolta.let { if (it == 0L) "PARADO" else "rodando, última volta ${hora(it)}" })
         linha("Trancado agora", Dados.trancado()?.name ?: "não")
         cfg.freio.janelas.filter { it.ativo }.forEach { linha("Horário", "${it.de} às ${it.ate}") }

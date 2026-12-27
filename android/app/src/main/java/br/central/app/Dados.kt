@@ -57,6 +57,12 @@ object Dados {
         versao++
     }
 
+    // tempo correndo e o que terminou hoje
+    val corrida: Corrida? get() = p.getString("corrida", null)?.let { Tempo.ler(JSONObject(it)) }
+    fun correr(r: Corrida?) = p.edit().apply { if (r == null) remove("corrida") else putString("corrida", Tempo.gravar(r).toString()) }.apply()
+    fun terminados(d: LocalDate = LocalDate.now()): Set<String> = p.getStringSet("terminou:$d", emptySet())!!
+    fun terminou(id: String) = p.edit().putStringSet("terminou:${LocalDate.now()}", terminados() + id).apply()
+
     // freio
     fun confirmar(nome: String) { p.edit().putBoolean("ok:$nome", true).apply(); versao++ }
     fun confirmado(nome: String) = p.getBoolean("ok:$nome", false)

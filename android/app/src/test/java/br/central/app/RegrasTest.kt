@@ -29,6 +29,7 @@ class RegrasTest {
         assertNull(Regras.decidir(freio, "yt", qua, 9999))
         assertNull(Regras.decidir(freio, "outro", qua, 9999))
         assertNull(Regras.decidir(freio.copy(ligado = false), "ig", qua, 9999))
+        assertEquals("trancar vale com o bloqueio desligado", Motivo.TRANCADO, Regras.decidir(freio.copy(ligado = false, tranca = ms(qua.plusHours(1))), "ig", qua, 0))
     }
 
     @Test fun janelaPassaDaMeiaNoite() {
@@ -58,7 +59,7 @@ class RegrasTest {
         assertEquals(LocalDateTime.parse("2026-12-24T12:30"), Regras.proxima(item("12:30").copy(pula = LocalDate.parse("2026-12-23")), qua))
         val s = item("09:00", setOf(3)).copy(pula = LocalDate.parse("2026-12-30"))
         assertEquals("pular a semana que vem não perde a outra", LocalDateTime.parse("2027-01-06T09:00"), Regras.proxima(s, qua))
-        val c = Config("", listOf(uma, s.copy(id = "b", codigo = true)), freio.copy(tranca = 5), emptyList(), 0, listOf(Depois(9, freio)))
+        val c = Config("", listOf(uma, s.copy(id = "b", codigo = true, som = "m1.som", barra = 30)), freio.copy(tranca = 5, puxao = 5, frases = listOf("Sai daí.")), emptyList(), 0, listOf(Depois(9, freio)))
         assertEquals(c, Json.ler(Json.gravar(c)))
     }
 

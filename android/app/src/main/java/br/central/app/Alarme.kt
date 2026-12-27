@@ -10,7 +10,6 @@ import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
@@ -62,7 +61,7 @@ class AlarmeService : Service() {
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         when (i?.action) {
             "parar" -> { encerrar(); return START_NOT_STICKY }
-            "adiar" -> { val texto = i.getStringExtra("texto").orEmpty(); if (texto.isNotEmpty()) esperando(texto); adiar(1, i.getIntExtra("min", 10)); return START_NOT_STICKY }
+            "adiar" -> { val texto = i.getStringExtra("texto").orEmpty(); val min = i.getIntExtra("min", 10); if (texto.isNotEmpty()) esperando(texto, min); adiar(1, min); return START_NOT_STICKY }
             "conferir" -> { Dados.item(id)?.let { Agenda.deNovo(this, it, 5, 0, conf = true) }; encerrar(); return START_NOT_STICKY }
         }
         val conf = i?.getBooleanExtra("conf", false) == true; vez = i?.getIntExtra("vez", 0) ?: 0
@@ -100,16 +99,15 @@ class AlarmeService : Service() {
         if (trava != null) return
         trava = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "central:alarme").apply { acquire(11 * 60_000L) }
         val attr = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        vibrar(); ligarSom(attr)
+        vibrar(); ligarSom(attr, Dados.item(id)?.som.orEmpty())
     }
 
     private fun vibrar() { getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
 
-    /** O toque do sistema pode falhar (logo depois de ligar o aparelho, por exemplo): aí vai o toque do app, depois um bipe, e tenta de novo. */
-    private fun ligarSom(attr: AudioAttributes) {
-        val doSistema = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    /** O toque escolhido pode falhar (arquivo estragado, por exemplo): aí vai o toque do app, depois um bipe, e tenta de novo. */
+    private fun ligarSom(attr: AudioAttributes, escolhido: String) {
         val doApp = Uri.parse("android.resource://$packageName/${R.raw.toque}")
-        for ((nome, uri) in listOf("sistema" to doSistema, "app" to doApp)) {
+        for ((nome, uri) in listOf("escolhido" to Sons.arquivo(this, escolhido)?.let(Uri::fromFile), "app" to doApp)) {
             if (uri == null) continue
             val m = MediaPlayer()
             try {
@@ -121,7 +119,7 @@ class AlarmeService : Service() {
             } catch (e: Exception) { Log.w("Central", "toque $nome falhou: $e"); Diario.anotar("toque $nome falhou, ${e.javaClass.simpleName}"); m.release() }
         }
         try { if (bipe == null) bipe = ToneGenerator(AudioManager.STREAM_ALARM, 100).apply { startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK) } } catch (e: Exception) { Log.w("Central", "bipe falhou: $e") }
-        h.postDelayed({ ligarSom(attr) }, 3000)
+        h.postDelayed({ ligarSom(attr, escolhido) }, 3000)
     }
 
     /** Mais baixo durante a missão; zero enquanto a pessoa escolhe se espera. O silêncio nunca dura: volta sozinho se a página não disser nada. */
@@ -135,10 +133,10 @@ class AlarmeService : Service() {
     private fun adiar(n: Int, min: Int = 10) { Dados.item(id)?.let { Agenda.deNovo(this, it, min.toLong(), n) }; encerrar() }
 
     /** Entre uma missão e outra: diz o que falta. Tocar no aviso faz agora. */
-    private fun esperando(texto: String) {
+    private fun esperando(texto: String, min: Int) {
         val ja = PendingIntent.getForegroundService(this, 3, Intent(this, AlarmeService::class.java).setAction("ja:$id").putExtra("id", id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         getSystemService(NotificationManager::class.java).notify(ESPERA, Notification.Builder(this, Agenda.ALARMES).setSmallIcon(R.drawable.ic_aviso)
-            .setContentTitle(texto).setContentText("Toque para fazer agora.").setCategory(Notification.CATEGORY_ALARM).setOngoing(true).setContentIntent(ja).build())
+            .setContentTitle(texto).setContentText("Toque para fazer agora.").setWhen(System.currentTimeMillis() + min * 60_000L).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true).setCategory(Notification.CATEGORY_ALARM).setOngoing(true).setContentIntent(ja).build())
     }
 
     private fun encerrar() {

@@ -42,7 +42,7 @@ echo "--- alarme com a tela apagada"
 adb shell input keyevent 3; hora 010406292027.50; sleep 2; adb shell input keyevent 223
 sleep 14
 verifica "alarme acende a tela e abre sozinho" espera_frente AlarmeActivity 10
-verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | tee /dev/stderr | grep -q 'alarme tocando som=true'"; foto 4-alarme
+verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | tee /dev/stderr | grep -qF 'alarme tocando som=true (escolhido)'"; foto 4-alarme
 verifica "sem resposta da página, entra a tela simples" tem "Adiar 10 min" 10; foto 4c-simples; toca "Adiar 10 min"; sleep 2
 verifica "soneca desliga o som" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
@@ -91,6 +91,13 @@ verifica "serviço do freio está de pé" bash -c "adb shell dumpsys activity se
 verifica "fora do horário trancado, o Instagram abre direto" nao espera_frente BloqueioActivity 5
 # Logo depois do botão de início, o Android às vezes volta para a tela inicial por cima do app.
 abre_app(){ adb shell input keyevent 3; sleep 3; adb shell am start -W -n $P/.MainActivity >/dev/null; espera_frente MainActivity 10; sleep 2; }
+# puxao = 1 min na config de teste
+sleep 62; verifica "a barra conta os minutos no app" bash -c "adb shell dumpsys notification --noredact | grep -q 'Instagram: 1 min hoje'"
+verifica "e um aviso desce depois de 1 min seguido" bash -c "adb shell dumpsys notification --noredact | grep -q '1 min seguidos no Instagram'"; foto 7a-puxao
+adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-cortina; tem "Sair agora" 3 && ok "com os botões" || ruim "com os botões"; adb shell cmd statusbar collapse; sleep 1
+adb shell input keyevent 3; sleep 4; verifica "saiu do app, os avisos somem" bash -c "! adb shell dumpsys notification --noredact | grep -q 'Instagram: 1 min hoje'"
+abre_app; toca "Estudar"; sleep 2; verifica "o bloco de estudo vira uma barra" bash -c "adb shell dumpsys notification --noredact | grep -q 'Estudo 1 hora'"
+adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-estudo; toca "Terminei"; sleep 2; verifica "terminar começa o descanso" tem "Descanso" 4; foto 7a-descanso; toca "Chega por agora"; adb shell cmd statusbar collapse; sleep 1
 abre_app; toca "Trancar agora"; sleep 2; abre_ig
 verifica "trancado, o Instagram é coberto" espera_frente BloqueioActivity 12; sleep 2; foto 7-bloqueio
 verifica "o bloqueio diz o motivo" tem "Você trancou." 5; verifica "e a hora em que abre" tem "Abre" 1
