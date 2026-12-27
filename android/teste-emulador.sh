@@ -19,6 +19,7 @@ aciona(){ adb shell "am broadcast --receiver-foreground -n $P/.AcaoReceiver -a $
 hora(){ adb shell "su 0 date $1" >/dev/null; }
 
 adb root; adb wait-for-device; sleep 3
+adb shell settings put global hide_error_dialogs 1 # antes de tudo: no emulador lento, "Pixel Launcher isn't responding" cobre a página inteira
 adb shell settings put global auto_time 0; adb shell settings put system screen_off_timeout 600000
 adb shell cmd alarm set-timezone America/Sao_Paulo
 if [ "$PARTE" = alarmes ]; then # Se o fuso ainda não pegou, a hora sai errada e os alarmes seguintes são marcados para outro dia.
@@ -28,7 +29,7 @@ adb install -r "$2"; adb install -r "$3"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 [ "$PARTE" = pagina ] || for c in READ WRITE; do adb shell pm grant $P android.permission.${c}_CALENDAR; done
 adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell dumpsys deviceidle whitelist +$P >/dev/null
-adb shell settings put global hide_error_dialogs 1; adb shell settings put system notification_cooldown_enabled 0; adb logcat -c
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null; adb shell settings put system notification_cooldown_enabled 0; adb logcat -c
 adb shell am start -W -n $P/.MainActivity >/dev/null
 verifica "a página abre e fala com o celular" tem "Central pronta" 40; foto 1-pagina
 if [ "$PARTE" = alarmes ]; then
@@ -135,7 +136,9 @@ adb shell dumpsys usagestats | grep -E "ACTIVITY_RESUMED" | tail -12
 echo "--- reinício"
 adb reboot; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done; sleep 25
 adb root >/dev/null; sleep 3
-verifica "alarmes voltam depois de reiniciar" bash -c "adb shell dumpsys alarm | grep -q 'item:acordar'"
+# O Android avisa os apps que ligou depois de sys.boot_completed; na máquina lenta isso passa dos 28 s.
+voltaram(){ for n in $(seq 30); do adb shell dumpsys alarm | grep -q 'item:acordar' && { echo "alarmes de volta na leitura $n"; return 0; }; sleep 2; done; return 1; }
+verifica "alarmes voltam depois de reiniciar" voltaram; adb logcat -d -b events -v time | grep "am_proc_start.*$P," | head -3; adb shell date
 verifica "freio volta depois de reiniciar" bash -c "adb shell dumpsys activity services $P | grep -q FreioService"
 adb logcat -d > "$OUT/logcat.txt"
 grep -h -A25 'FATAL EXCEPTION' "$OUT"/logcat*.txt | grep -F "$P" && ruim "o app quebrou"
