@@ -16,6 +16,8 @@
     const um = (k) => ({ id: k.slice(p.length), exists: k in docs, data: () => (k in docs ? copia(docs[k]) : undefined), metadata: { fromCache: false } });
     const foto = (tipo, ks) => ({ docs: meus().map(um), metadata: { fromCache: false }, docChanges: () => ks.map((k) => ({ type: tipo, doc: um(k) })) });
     const avisa = (tipo, k) => { for (const o of [...ouvintes]) if (o.p === p) o.f(foto(tipo, [k])); };
+    // Foto pesa: fica no arquivo e só vem quando a página pede.
+    if (nome === 'fotos') return { doc: (id) => { const k = p + id; return { get: async () => { const v = pede(N.le(k)); return { id, exists: !!v, data: () => v || undefined }; }, set: async (d) => { pede(N.grava(k, JSON.stringify(d))); }, delete: async () => { pede(N.apaga(k)); } }; } };
     return {
       doc: (id) => { const k = p + id; return {
         get: async () => um(k),

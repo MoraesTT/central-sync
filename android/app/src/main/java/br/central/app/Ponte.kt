@@ -22,6 +22,7 @@ class Ponte(private val a: MainActivity) {
 
     // documentos
     @JavascriptInterface fun docs() = Banco.tudo()
+    @JavascriptInterface fun le(id: String) = responde { Banco.ler(id) }
     @JavascriptInterface fun grava(id: String, json: String) = responde { Banco.gravar(a, id, json); true }
     @JavascriptInterface fun apaga(id: String) = responde { Banco.apagar(a, id); true }
 
