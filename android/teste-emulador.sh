@@ -13,6 +13,9 @@ frente(){ adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivit
 espera_frente(){ for _ in $(seq "${2:-12}"); do frente | grep -q "$1" && return 0; sleep 1; done; return 1; }
 verifica(){ if "${@:2}"; then ok "$1"; else ruim "$1"; fi; }
 nao(){ ! "$@"; }
+# Com um relógio correndo no aviso, o uiautomator nunca acha a tela parada e não lê nada: aí confere pelo sistema e aciona o botão direto.
+avisa(){ adb shell dumpsys notification --noredact | grep -qF "$1"; }
+aciona(){ adb shell "am broadcast --receiver-foreground -n $P/.AcaoReceiver -a $1: --es acao $1 --es id x" >/dev/null; sleep 2; }
 hora(){ adb shell "su 0 date $1" >/dev/null; }
 
 adb root; adb wait-for-device; sleep 3
@@ -25,7 +28,7 @@ adb install -r "$2"; adb install -r "$3"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 [ "$PARTE" = pagina ] || for c in READ WRITE; do adb shell pm grant $P android.permission.${c}_CALENDAR; done
 adb shell appops set $P GET_USAGE_STATS allow; adb shell appops set $P SYSTEM_ALERT_WINDOW allow; adb shell dumpsys deviceidle whitelist +$P >/dev/null
-adb shell settings put global hide_error_dialogs 1; adb logcat -c
+adb shell settings put global hide_error_dialogs 1; adb shell settings put system notification_cooldown_enabled 0; adb logcat -c
 adb shell am start -W -n $P/.MainActivity >/dev/null
 verifica "a página abre e fala com o celular" tem "Central pronta" 40; foto 1-pagina
 if [ "$PARTE" = alarmes ]; then
@@ -75,7 +78,7 @@ adb shell pm grant $P android.permission.CAMERA; toca "Tocar alarme"; sleep 2; a
 verifica "alarme de teste toca com a tela apagada" espera_frente AlarmeActivity 25; foto 21-alarme
 verifica "a tela do alarme é a da página" tem "Página de exemplo" 6; verifica "a câmera abre na tela do alarme" tem "Câmera: ok" 12; foto 21b-camera
 toca "Esperar 5 min"; sleep 2; verifica "a pausa entre missões cala o alarme" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
-adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1; adb shell cmd statusbar expand-notifications; verifica "e o aviso diz o que falta" tem "Faltam 3 contas" 5; toca "Faltam 3 contas"
+adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1; adb shell cmd statusbar expand-notifications; verifica "e o aviso diz o que falta" avisa "Faltam 3 contas"; adb shell input tap 540 676; sleep 1
 verifica "tocar no aviso faz agora" espera_frente AlarmeActivity 8; adb shell cmd statusbar collapse
 toca "Desligar pela página"; sleep 2; verifica "a página desliga o alarme" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
@@ -97,7 +100,7 @@ sleep 12; verifica "depois a barra conta os minutos no app" bash -c "adb shell d
 adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-cortina; tem "Sair agora" 3 && ok "com os botões" || ruim "com os botões"; adb shell cmd statusbar collapse; sleep 1
 adb shell input keyevent 3; sleep 4; verifica "saiu do app, os avisos somem" bash -c "! adb shell dumpsys notification --noredact | grep -q 'Instagram: 1 min hoje'"
 abre_app; toca "Estudar"; sleep 2; verifica "o bloco de estudo vira uma barra" bash -c "adb shell dumpsys notification --noredact | grep -q 'Estudo 1 hora'"
-adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-estudo; toca "Terminei"; sleep 2; verifica "terminar começa o descanso" tem "Descanso" 4; foto 7a-descanso; toca "Chega por agora"; adb shell cmd statusbar collapse; sleep 1
+adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-estudo; aciona tempo-fim; verifica "terminar começa o descanso" avisa "Descanso de 15 min"; foto 7a-descanso; aciona tempo-parar; verifica "chega por agora tira a barra" nao avisa "Descanso de 15 min"; adb shell cmd statusbar collapse; sleep 1
 abre_app; toca "Trancar agora"; sleep 2; abre_ig
 verifica "trancado, o Instagram é coberto" espera_frente BloqueioActivity 12; sleep 2; foto 7-bloqueio
 verifica "o bloqueio diz o motivo" tem "Você trancou." 5; verifica "e a hora em que abre" tem "Abre" 1
