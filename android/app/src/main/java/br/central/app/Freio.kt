@@ -131,7 +131,7 @@ class FreioService : Service() {
         val hoje = (usoSeg / 60).toInt(); val seguidos = (sessao / 60_000L).toInt(); val vez = seguidos / f.puxao; val desce = vez > puxoes; val t = SystemClock.elapsedRealtime()
         // Trocar o aviso logo depois de descer recolheria a frase antes de dar para ler.
         if (!desce && (visto == hoje to seguidos || t - chamouEm < 10_000)) return
-        visto = hoje to seguidos
+        visto = if (desce) -1 to -1 else hoje to seguidos // depois da frase, a barra volta aos minutos
         val teto = if (f.ligado && app.limite in 1..720) app.limite else maxOf(60, hoje)
         var titulo = "${app.nome}: $hoje min hoje"; var texto = if (teto == app.limite) "Faltam ${(teto - hoje).coerceAtLeast(0)} de $teto min." else "$seguidos min seguidos."
         if (desce) {
