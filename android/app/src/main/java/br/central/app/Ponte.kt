@@ -91,7 +91,7 @@ class Ponte(private val a: MainActivity) {
 
     // relatório
     @JavascriptInterface fun relatorio(): String = Relatorio.texto(a)
-    @JavascriptInterface fun copia(texto: String) = a.runOnUiThread { a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Central", texto)) }
+    @JavascriptInterface fun copia(texto: String) = a.runOnUiThread { a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Prumo", texto)) }
     @JavascriptInterface fun manda(texto: String) = a.runOnUiThread { abrir(a, Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), null)) }
 
     // agenda do celular

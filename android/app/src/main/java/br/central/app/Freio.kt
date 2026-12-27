@@ -230,7 +230,7 @@ class BloqueioActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
                 Botao("Sair", Claro, Grafite) { sair() }
                 Spacer(Modifier.height(12.dp))
-                Botao("Abrir a Central", Grafite, Claro) { startActivity(Intent(this@BloqueioActivity, MainActivity::class.java).setAction("aba:freio").putExtra("aba", "freio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+                Botao("Abrir o Prumo", Grafite, Claro) { startActivity(Intent(this@BloqueioActivity, MainActivity::class.java).setAction("aba:freio").putExtra("aba", "freio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
             }
         }
     }
