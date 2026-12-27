@@ -115,7 +115,7 @@ class AcaoReceiver : BroadcastReceiver() {
             "tempo-parar" -> return Tempo.parar(c)
             "tempo-estudo" -> return Tempo.comecar(c, Tempo.ESTUDO, "Estudo 1 hora", 60)
             // Um toque só, com o app já aberto: a trava fecha por cima no segundo seguinte.
-            "trancar" -> { Dados.mudar { it.copy(freio = it.freio.copy(tranca = System.currentTimeMillis() + 3_600_000L)) }; return FreioService.ajustar(c) }
+            "trancar" -> { Dados.mudar { it.copy(freio = it.freio.copy(tranca = System.currentTimeMillis() + 3_600_000L)) }; FreioService.ajustar(c); return }
         }
         c.getSystemService(NotificationManager::class.java).cancel(id, 1)
     }
