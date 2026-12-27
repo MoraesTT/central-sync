@@ -88,6 +88,6 @@ object Dados {
     @Synchronized
     fun levarPausas(): String = p.getString("pausas", "[]")!!.also { p.edit().remove("pausas").apply() }
 
-    val TESTE = Item("teste", "Teste da Central", "Se você está vendo isto, funciona.", LocalTime.MIDNIGHT)
+    val TESTE = Item("teste", "Teste do Prumo", "Se você está vendo isto, funciona.", LocalTime.MIDNIGHT)
     fun item(id: String?) = if (id == TESTE.id) TESTE else config.itens.firstOrNull { it.id == id }
 }
