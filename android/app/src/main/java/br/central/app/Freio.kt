@@ -66,13 +66,17 @@ class FreioService : Service() {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
-        val n = Notification.Builder(this, Agenda.FREIO).setSmallIcon(R.drawable.ic_aviso).setContentTitle(if (Dados.config.freio.ligado) "Bloqueio ligado" else "Contando o tempo nos apps").setContentIntent(Agenda.abrirApp(this, "freio")).setOngoing(true).build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(8, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(8, n)
+        val n = fixo()
+        if (Build.VERSION.SDK_INT >= 34) startForeground(Tempo.BARRA, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(Tempo.BARRA, n)
         ultimo = SystemClock.elapsedRealtime()
         h.removeCallbacks(passo)
         if (getSystemService(PowerManager::class.java).isInteractive) h.post(passo)
         return START_STICKY
     }
+
+    /** Um aviso só para tudo: o tempo no app aberto, senão o tempo que corre, senão o bloqueio. */
+    private fun fixo(): Notification = noApp ?: Tempo.aviso(this) ?: Notification.Builder(this, Agenda.FREIO).setSmallIcon(R.drawable.ic_aviso)
+        .setContentTitle(if (Dados.config.freio.ligado) "Bloqueio ligado" else "Contando o tempo nos apps").setContentIntent(Agenda.abrirApp(this, "freio")).setOngoing(true).build()
 
     private val passo: Runnable = object : Runnable {
         override fun run() {
@@ -113,37 +117,39 @@ class FreioService : Service() {
     private var sessao = 0L
     private var puxoes = 0
     private var saiuEm = 0L
-    private var minuto = -1L
-    private fun saiu() { saiuEm = SystemClock.elapsedRealtime(); minuto = -1; nm().cancel("freio", 11); nm().cancel("freio", 14) }
+    private var noApp: Notification? = null
+    private var visto = -1 to -1
+    private var chamouEm = 0L
+    private fun saiu() { saiuEm = SystemClock.elapsedRealtime(); visto = -1 to -1; if (noApp != null) { noApp = null; nm().notify(Tempo.BARRA, fixo()) } }
     private fun voltou() { if (saiuEm > 0 && SystemClock.elapsedRealtime() - saiuEm > 120_000) { sessao = 0; puxoes = 0 } }
     private fun nm() = getSystemService(android.app.NotificationManager::class.java)
 
-    /** Enquanto o app está na tela: uma barra com os minutos de hoje e, de tantos em tantos minutos seguidos, um aviso que desce na frente. */
+    /** Enquanto o app está na tela: uma barra com os minutos de hoje, que de tantos em tantos minutos seguidos desce na frente com uma frase. */
     private fun puxar(f: Freio, usoSeg: Long) {
         val app = f.apps.firstOrNull { it.pkg == naTela } ?: return
         if (f.puxao <= 0) return
-        val hoje = (usoSeg / 60).toInt(); val seguidos = (sessao / 60_000L).toInt()
-        val sair = PendingIntent.getActivity(this, 5, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-        fun Notification.Builder.botoes() = addAction(Tempo.botao("Sair agora", sair)).addAction(Tempo.botao("Trancar 1 hora", Agenda.acao(this@FreioService, "trancar", "")))
-        if (sessao / 60_000L != minuto) {
-            minuto = sessao / 60_000L
-            val teto = if (f.ligado && app.limite in 1..720) app.limite else maxOf(60, hoje)
-            val b = Tempo.barra(this, Agenda.TEMPO, "${app.nome}: $hoje min hoje", if (teto == app.limite) "Faltam ${(teto - hoje).coerceAtLeast(0)} de $teto min." else "$seguidos min seguidos.", hoje, teto).botoes()
-            if (Build.VERSION.SDK_INT >= 36) b.setShortCriticalText("$hoje min")
-            nm().notify("freio", 11, b.build())
+        val hoje = (usoSeg / 60).toInt(); val seguidos = (sessao / 60_000L).toInt(); val vez = seguidos / f.puxao; val desce = vez > puxoes; val t = SystemClock.elapsedRealtime()
+        // Trocar o aviso logo depois de descer recolheria a frase antes de dar para ler.
+        if (!desce && (visto == hoje to seguidos || t - chamouEm < 10_000)) return
+        visto = hoje to seguidos
+        val teto = if (f.ligado && app.limite in 1..720) app.limite else maxOf(60, hoje)
+        var titulo = "${app.nome}: $hoje min hoje"; var texto = if (teto == app.limite) "Faltam ${(teto - hoje).coerceAtLeast(0)} de $teto min." else "$seguidos min seguidos."
+        if (desce) {
+            puxoes = vez; chamouEm = t
+            titulo = "$seguidos min seguidos no ${app.nome}"
+            texto = (f.frases.getOrNull((vez - 1) % f.frases.size.coerceAtLeast(1)) ?: "Hora de sair.") + if (hoje > seguidos) " Hoje já são $hoje." else ""
+            Log.i("Central", "puxão $naTela $seguidos min"); Diario.anotar("avisou $seguidos min seguidos em $naTela")
         }
-        if (seguidos / f.puxao <= puxoes) return
-        puxoes = seguidos / f.puxao
-        Log.i("Central", "puxão $naTela $seguidos min"); Diario.anotar("avisou $seguidos min seguidos em $naTela")
-        val texto = f.frases.getOrNull((puxoes - 1) % f.frases.size.coerceAtLeast(1)) ?: "Hora de sair."
-        nm().cancel("freio", 14)
-        nm().notify("freio", 14, Notification.Builder(this, Agenda.DEMAIS).setSmallIcon(R.drawable.ic_aviso).setColor(VERDE).setContentTitle("$seguidos min seguidos no ${app.nome}").setContentText(if (hoje > seguidos) "$texto Hoje já são $hoje." else texto)
-            .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(Agenda.abrirApp(this, "freio")).setAutoCancel(true).setTimeoutAfter(120_000).botoes().build())
+        val sair = PendingIntent.getActivity(this, 5, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val b = Tempo.barra(this, if (desce) Agenda.DEMAIS else Agenda.TEMPO, titulo, texto, hoje, teto).setOnlyAlertOnce(!desce).setContentIntent(Agenda.abrirApp(this, "freio"))
+            .addAction(Tempo.botao("Sair agora", sair)).addAction(Tempo.botao("Trancar 1 hora", Agenda.acao(this, "trancar", "")))
+        if (Build.VERSION.SDK_INT >= 36) b.setShortCriticalText("$hoje min")
+        noApp = b.build().also { nm().notify(Tempo.BARRA, it) }
     }
 
     /** A barra do estudo, do descanso e da hora de deitar anda uma vez por minuto. */
     private var andouEm = 0L
-    private fun andar() { val m = System.currentTimeMillis() / 60_000L; if (m != andouEm) { andouEm = m; Tempo.mostrar(this) } }
+    private fun andar() { val m = System.currentTimeMillis() / 60_000L; if (m != andouEm) { andouEm = m; if (noApp == null) Tempo.mostrar(this) } }
 
     /** Uma vez por dia e por motivo, quando faltam cinco minutos para fechar. */
     private fun avisar(f: Freio, pkg: String, usoSeg: Long) {
@@ -170,12 +176,15 @@ class FreioService : Service() {
         /** Última vez que olhou o app da tela; 0 = serviço parado. */
         @Volatile var ultimaVolta = 0L; private set
 
-        fun ajustar(c: Context) {
+        /** Falso quando o serviço não ficou de pé. */
+        fun ajustar(c: Context): Boolean {
             val i = Intent(c, FreioService::class.java)
             try {
                 val f = Dados.config.freio
-                if (Permissoes.uso(c) && (f.ligado || f.puxao > 0 || f.tranca > System.currentTimeMillis()) || Dados.corrida != null) c.startForegroundService(i) else c.stopService(i)
+                if (Permissoes.uso(c) && (f.ligado || f.puxao > 0 || f.tranca > System.currentTimeMillis()) || Dados.corrida != null) { c.startForegroundService(i); return true }
+                c.stopService(i)
             } catch (e: Exception) { Log.w("Central", "freio não iniciou", e); Diario.anotar("bloqueio: não começou, ${e.javaClass.simpleName}") }
+            return false
         }
     }
 }

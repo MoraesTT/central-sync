@@ -92,8 +92,8 @@ verifica "fora do horário trancado, o Instagram abre direto" nao espera_frente 
 # Logo depois do botão de início, o Android às vezes volta para a tela inicial por cima do app.
 abre_app(){ adb shell input keyevent 3; sleep 3; adb shell am start -W -n $P/.MainActivity >/dev/null; espera_frente MainActivity 10; sleep 2; }
 # puxao = 1 min na config de teste
-sleep 62; verifica "a barra conta os minutos no app" bash -c "adb shell dumpsys notification --noredact | grep -q 'Instagram: 1 min hoje'"
-verifica "e um aviso desce depois de 1 min seguido" bash -c "adb shell dumpsys notification --noredact | grep -q '1 min seguidos no Instagram'"; foto 7a-puxao
+sleep 62; verifica "1 min seguido, o aviso desce" bash -c "adb shell dumpsys notification --noredact | grep -q '1 min seguidos no Instagram'"; foto 7a-puxao
+sleep 12; verifica "depois a barra conta os minutos no app" bash -c "adb shell dumpsys notification --noredact | grep -q 'Instagram: 1 min hoje'"
 adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-cortina; tem "Sair agora" 3 && ok "com os botões" || ruim "com os botões"; adb shell cmd statusbar collapse; sleep 1
 adb shell input keyevent 3; sleep 4; verifica "saiu do app, os avisos somem" bash -c "! adb shell dumpsys notification --noredact | grep -q 'Instagram: 1 min hoje'"
 abre_app; toca "Estudar"; sleep 2; verifica "o bloco de estudo vira uma barra" bash -c "adb shell dumpsys notification --noredact | grep -q 'Estudo 1 hora'"

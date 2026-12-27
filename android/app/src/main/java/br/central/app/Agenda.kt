@@ -27,7 +27,7 @@ object Agenda {
         // O som do alarme sai do AlarmeService, em volume de alarme; o canal fica mudo para não tocar duas vezes.
         nm.createNotificationChannel(NotificationChannel(ALARMES, "Alarmes", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
         nm.createNotificationChannel(NotificationChannel(FREIO, "Bloqueio ligado", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
-        nm.createNotificationChannel(NotificationChannel(TEMPO, "Tempo correndo", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        nm.createNotificationChannel(NotificationChannel(TEMPO, "Tempo correndo", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false); setShowBadge(false) })
         nm.createNotificationChannel(NotificationChannel(DEMAIS, "Tempo demais no app", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true); setShowBadge(false) })
     }
 
@@ -80,7 +80,7 @@ object Agenda {
             .setContentText(i.texto).setStyle(Notification.BigTextStyle().bigText(i.texto))
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(abrirApp(c)).setAutoCancel(true)
-        if (i.meta) n.addAction(Notification.Action.Builder(null, "Feito", acao(c, "feito", i.id)).build())
+        if (i.meta) n.addAction(Notification.Action.Builder(null, if (i.id.startsWith("com-")) "Comi" else "Feito", acao(c, "feito", i.id)).build())
         n.addAction(Notification.Action.Builder(null, "Adiar 10 min", acao(c, "adiar", i.id)).build())
         c.getSystemService(NotificationManager::class.java).notify(i.id, 1, n.build())
     }

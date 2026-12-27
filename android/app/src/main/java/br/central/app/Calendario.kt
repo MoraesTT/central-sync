@@ -32,10 +32,10 @@ object Calendario {
         fun ms(d: String) = LocalDate.parse(d).atStartOfDay(zona).toInstant().toEpochMilli()
         val uri = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, ms(de)); ContentUris.appendId(it, ms(ate) - 1) }.build()
         val avisos = HashMap<Long, JSONArray>(); val gente = HashMap<Long, JSONArray>()
-        val campos = arrayOf(Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.TITLE, Instances.ALL_DAY, Instances.DESCRIPTION, Instances.EVENT_LOCATION, Instances.RRULE, Instances.OWNER_ACCOUNT, Instances.HAS_ALARM, Instances.STATUS)
+        val campos = arrayOf(Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.TITLE, Instances.ALL_DAY, Instances.DESCRIPTION, Instances.EVENT_LOCATION, Instances.RRULE, Instances.OWNER_ACCOUNT, Instances.HAS_ALARM, Instances.STATUS, Instances.ORIGINAL_ID)
         return JSONArray(c.linhas(uri, campos, "${Instances.VISIBLE}=1", null, "${Instances.BEGIN} ASC") { q ->
             if (q.getInt(10) == Events.STATUS_CANCELED) return@linhas null
-            val ev = q.getLong(0); val dia = q.getInt(4) == 1; val rec = !q.getString(7).isNullOrEmpty()
+            val ev = q.getLong(0); val dia = q.getInt(4) == 1; val rec = !q.getString(7).isNullOrEmpty(); val origem = q.getString(11) // uma vez remarcada de um evento repetido
             fun quando(ms: Long) = JSONObject().apply {
                 if (dia) put("date", Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString())
                 else put("dateTime", Instant.ofEpochMilli(ms).atZone(zona).toLocalDateTime().withSecond(0).withNano(0).toString() + ":00")
@@ -54,7 +54,7 @@ object Calendario {
             }
             JSONObject().put("id", if (rec) "${ev}_${q.getLong(1)}" else "$ev").put("summary", q.getString(3) ?: "").put("start", quando(q.getLong(1))).put("end", quando(q.getLong(2)))
                 .put("description", q.getString(5).orEmpty()).put("location", q.getString(6).orEmpty()).put("cal", dono)
-                .put("overrideReminders", lem).put("useDefaultReminders", false).put("attendees", quem).apply { if (rec) put("recurringEventId", "$ev") }
+                .put("overrideReminders", lem).put("useDefaultReminders", false).put("attendees", quem).apply { if (rec) put("recurringEventId", "$ev") else if (!origem.isNullOrEmpty()) put("recurringEventId", origem) }
         }.filterNotNull())
     }
 
