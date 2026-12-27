@@ -99,6 +99,9 @@ class Ponte(private val a: MainActivity) {
     @JavascriptInterface fun agendaCria(json: String) = responde { Calendario.criar(a, JSONObject(json)) }
     @JavascriptInterface fun agendaAvisos(id: String, json: String) = responde { Calendario.mudarAvisos(a, id, JSONArray(json)); true }
     @JavascriptInterface fun agendaMuda(id: String, json: String) = responde { Calendario.mudar(a, id, JSONObject(json)); true }
+    /** O que a pessoa marcou no dia, para o Claude ler. */
+    @JavascriptInterface fun temRegistro() = responde { Calendario.temRegistro(a) }
+    @JavascriptInterface fun registra(dia: String, texto: String) = responde { Calendario.registrar(a, dia, texto); true }
     @JavascriptInterface fun agendaApaga(id: String) = responde { Calendario.apagar(a, id); true }
 
     /** Guarda um arquivo na pasta Downloads. */

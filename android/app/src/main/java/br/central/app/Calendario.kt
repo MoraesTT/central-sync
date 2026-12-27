@@ -27,13 +27,33 @@ object Calendario {
     private fun <T> Context.linhas(u: Uri, campos: Array<String>, onde: String? = null, args: Array<String>? = null, ordem: String? = null, f: (android.database.Cursor) -> T): List<T> =
         contentResolver.query(u, campos, onde, args, ordem)?.use { q -> buildList { while (q.moveToNext()) add(f(q)) } } ?: emptyList()
 
+    /** Agenda separada por onde o Claude lê o que a pessoa marcou. Nunca aparece como compromisso nem recebe um. */
+    private const val REGISTRO = "Dados do app"
+    private const val FORA = "${Calendars.CALENDAR_DISPLAY_NAME} IS NOT '$REGISTRO'"
+    private fun registro(c: Context) = c.linhas(Calendars.CONTENT_URI, arrayOf(Calendars._ID), "${Calendars.CALENDAR_DISPLAY_NAME}=? AND ${Calendars.CALENDAR_ACCESS_LEVEL}>=${Calendars.CAL_ACCESS_CONTRIBUTOR}", arrayOf(REGISTRO)) { it.getLong(0) }.firstOrNull()
+    fun temRegistro(c: Context) = pode(c) && registro(c) != null
+
+    /** Um evento de dia inteiro por dia, sempre o mesmo: o texto novo troca o anterior. */
+    @Synchronized
+    fun registrar(c: Context, dia: String, texto: String) {
+        val cal = registro(c) ?: error("sem agenda"); val ini = LocalDate.parse(dia).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val ev = c.linhas(Events.CONTENT_URI, arrayOf(Events._ID), "${Events.CALENDAR_ID}=? AND ${Events.DTSTART}=? AND ${Events.TITLE}=? AND ${Events.DELETED}=0", arrayOf("$cal", "$ini", REGISTRO)) { it.getLong(0) }.firstOrNull()
+        val v = ContentValues().apply { put(Events.DESCRIPTION, texto.take(8000)) } // o Google corta em 8192
+        if (ev != null) { check(c.contentResolver.update(ContentUris.withAppendedId(Events.CONTENT_URI, ev), v, null, null) == 1) { "não mudou" }; return }
+        v.apply {
+            put(Events.CALENDAR_ID, cal); put(Events.TITLE, REGISTRO); put(Events.DTSTART, ini); put(Events.DTEND, ini + 86_400_000L); put(Events.ALL_DAY, 1)
+            put(Events.EVENT_TIMEZONE, "UTC"); put(Events.AVAILABILITY, Events.AVAILABILITY_FREE); put(Events.ACCESS_LEVEL, Events.ACCESS_PRIVATE)
+        }
+        c.contentResolver.insert(Events.CONTENT_URI, v) ?: error("não gravou")
+    }
+
     /** Dias no formato 2026-12-24; [ate] não entra. */
     fun eventos(c: Context, de: String, ate: String): JSONArray {
         fun ms(d: String) = LocalDate.parse(d).atStartOfDay(zona).toInstant().toEpochMilli()
         val uri = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, ms(de)); ContentUris.appendId(it, ms(ate) - 1) }.build()
         val avisos = HashMap<Long, JSONArray>(); val gente = HashMap<Long, JSONArray>()
         val campos = arrayOf(Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.TITLE, Instances.ALL_DAY, Instances.DESCRIPTION, Instances.EVENT_LOCATION, Instances.RRULE, Instances.OWNER_ACCOUNT, Instances.HAS_ALARM, Instances.STATUS, Instances.ORIGINAL_ID)
-        return JSONArray(c.linhas(uri, campos, "${Instances.VISIBLE}=1", null, "${Instances.BEGIN} ASC") { q ->
+        return JSONArray(c.linhas(uri, campos, "${Instances.VISIBLE}=1 AND $FORA", null, "${Instances.BEGIN} ASC") { q ->
             if (q.getInt(10) == Events.STATUS_CANCELED) return@linhas null
             val ev = q.getLong(0); val dia = q.getInt(4) == 1; val rec = !q.getString(7).isNullOrEmpty(); val origem = q.getString(11) // uma vez remarcada de um evento repetido
             fun quando(ms: Long) = JSONObject().apply {
@@ -67,7 +87,7 @@ object Calendario {
 
     fun criar(c: Context, o: JSONObject): String {
         // A agenda principal de uma conta Google; sem ela, a primeira em que dá para escrever.
-        val cal = c.linhas(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.ACCOUNT_TYPE, Calendars.IS_PRIMARY), "${Calendars.CALENDAR_ACCESS_LEVEL}>=${Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${Calendars.VISIBLE}=1") { Triple(it.getLong(0), it.getString(1) == "com.google", it.getInt(2) == 1) }
+        val cal = c.linhas(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.ACCOUNT_TYPE, Calendars.IS_PRIMARY), "${Calendars.CALENDAR_ACCESS_LEVEL}>=${Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${Calendars.VISIBLE}=1 AND $FORA") { Triple(it.getLong(0), it.getString(1) == "com.google", it.getInt(2) == 1) }
             .sortedByDescending { (if (it.second) 2 else 0) + (if (it.third) 1 else 0) }.firstOrNull()?.first ?: error("sem agenda")
         val ini = ms(o.getString("startTime")); val fim = ms(o.getString("endTime")); val regra = o.optJSONArray("recurrenceData")?.optString(0)?.removePrefix("RRULE:")
         val v = ContentValues().apply {

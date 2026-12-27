@@ -74,6 +74,12 @@ adb shell "content insert --uri 'content://com.android.calendar/calendars?caller
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2
 toca "Marcar na agenda"; verifica "marca e lê a agenda do celular" tem "Agenda: Dentista de teste" 8; foto 20-agenda
 adb shell content query --uri content://com.android.calendar/reminders | tee /dev/stderr | grep -q 'minutes=60' && ok "o aviso vai junto" || ruim "o aviso vai junto"
+toca "Mandar registro"; verifica "sem a agenda separada, o registro não vai" tem "Registro: false IllegalStateException" 5
+adb shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=t&account_type=LOCAL' --bind account_name:s:t --bind account_type:s:LOCAL --bind name:s:d --bind calendar_displayName:s:'Dados do app' --bind calendar_access_level:i:700 --bind ownerAccount:s:t --bind visible:i:1 --bind sync_events:i:1 --bind calendar_color:i:255"
+toca "Mandar registro"; verifica "com a agenda separada, o registro vai" tem "Registro: true true true" 5
+verifica "e não aparece entre os compromissos" bash -c "! adb exec-out cat /sdcard/u.xml | grep -q 'Agenda: [^.]*Dados do app'"
+R=$(adb shell content query --uri content://com.android.calendar/events --projection title:description:allDay | grep "Dados do app"); echo "$R"
+[ "$(echo "$R" | wc -l)" = 1 ] && echo "$R" | grep -q "80,2 kg, allDay=1" && ok "um evento por dia, com o texto novo" || ruim "um evento por dia, com o texto novo"
 adb shell pm grant $P android.permission.CAMERA; toca "Tocar alarme"; sleep 2; adb shell input keyevent 223
 verifica "alarme de teste toca com a tela apagada" espera_frente AlarmeActivity 25; foto 21-alarme
 verifica "a tela do alarme é a da página" tem "Página de exemplo" 6; verifica "a câmera abre na tela do alarme" tem "Câmera: ok" 12; foto 21b-camera
