@@ -26,6 +26,7 @@
     <application
         android:name=".CentralApp"
         android:allowBackup="true"
+        android:hasFragileUserData="true"
         android:icon="@mipmap/ic_launcher"
         android:label="Central"
         android:supportsRtl="false"

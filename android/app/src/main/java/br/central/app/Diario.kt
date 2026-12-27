@@ -86,5 +86,5 @@ object Relatorio {
     }
 
     /** ApplicationExitInfo: os que interessam para saber se foi o app que quebrou ou o sistema que derrubou. */
-    private val MOTIVOS = mapOf(1 to "fechou sozinho", 2 to "derrubado por sinal", 3 to "faltou memória", 4 to "QUEBROU", 5 to "QUEBROU (nativo)", 6 to "TRAVOU", 8 to "permissão mudou", 9 to "gasto demais", 10 to "fechado por você", 11 to "app parado à força", 13 to "sistema derrubou")
+    private val MOTIVOS = mapOf(1 to "fechou sozinho", 2 to "derrubado por sinal", 3 to "faltou memória", 4 to "QUEBROU", 5 to "QUEBROU (nativo)", 6 to "TRAVOU", 8 to "permissão mudou", 9 to "gasto demais", 10 to "fechado por você", 11 to "app parado à força", 13 to "sistema derrubou", 16 to "app atualizado")
 }
