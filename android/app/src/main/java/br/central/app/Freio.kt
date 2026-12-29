@@ -51,6 +51,7 @@ class FreioService : Service() {
     private var acumulado = 0L
     private var cobriuEm = 0L
     private var falhas = 0
+    private var releu = SystemClock.elapsedRealtime()
 
     override fun onBind(i: Intent?) = null
 
@@ -81,6 +82,8 @@ class FreioService : Service() {
     private val passo: Runnable = object : Runnable {
         override fun run() {
             try { if (Permissoes.uso(this@FreioService)) olhar(); andar(); ultimaVolta = System.currentTimeMillis() } catch (e: Exception) { Log.w("Central", "freio", e); if (falhas++ < 3) Diario.anotar("bloqueio: erro ${e.javaClass.simpleName}") }
+            // O Claude pode ter posto uma cobrança na agenda com o app fechado.
+            if (SystemClock.elapsedRealtime() - releu > 900_000L) { releu = SystemClock.elapsedRealtime(); Agenda.reagendar(this@FreioService) }
             h.postDelayed(this, 1000)
         }
     }

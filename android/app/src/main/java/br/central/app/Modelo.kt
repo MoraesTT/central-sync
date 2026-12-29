@@ -7,6 +7,32 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
+/** Um pedaço do placar do dia: um nome e o que conta para ele. */
+data class Placar(val nome: String, val ids: List<String>)
+
+/** Como um aviso insiste e que botões tem. O padrão é o de um aviso comum. */
+data class Cobranca(
+    /** O que "Hoje não" cala até amanhã; vazio = aviso comum, sem esse botão. */
+    val tema: String = "",
+    val cada: Int = 20,
+    val vezes: Int = 3,
+    /** Depois desta hora não cobra mais no dia. */
+    val ate: LocalTime? = null,
+    /** O que fica feito ao marcar, quando não é o próprio item: vários avisos podem falar da mesma coisa. */
+    val alvo: String = "",
+    /** O que dizer da segunda vez em diante. */
+    val frases: List<String> = emptyList(),
+    /** Texto do primeiro botão. Marca feito se o item é meta; senão, abre a aba. */
+    val botao: String = "",
+    /** O primeiro botão começa uma hora de estudo. */
+    val estuda: Boolean = false,
+    /** Minutos do botão de adiar; 0 = sem ele. */
+    val adia: Int = 10,
+    val aba: String = "hoje",
+    /** Preenche {n} e {placar} no título e no texto, na hora de avisar. */
+    val placar: List<Placar> = emptyList(),
+)
+
 /** Um aviso ou alarme. dias: 1 = segunda … 7 = domingo; vazio = todo dia. */
 data class Item(
     val id: String,
@@ -32,7 +58,12 @@ data class Item(
     val som: String = "",
     /** Em vez de um aviso parado, uma barra que anda por estes minutos. */
     val barra: Int = 0,
+    /** Segundos até o som do alarme chegar ao volume cheio; 0 = já começa alto. */
+    val sobe: Int = 0,
+    val cobra: Cobranca = Cobranca(),
 ) {
+    /** O nome com que o feito fica guardado. */
+    val chave get() = cobra.alvo.ifEmpty { id }
     fun valeEm(d: LocalDate) = d != pula && (if (uma != null) d == uma else dias.isEmpty() || d.dayOfWeek.value in dias)
 }
 
@@ -72,8 +103,38 @@ data class Config(val link: String, val itens: List<Item>, val freio: Freio, val
 enum class Motivo { LIMITE, HORARIO, TRANCADO }
 
 object Regras {
-    const val COBRAR_MIN = 20L
-    const val COBRAR_VEZES = 3
+    /** Minutos até cobrar de novo; null = chega por hoje. */
+    fun volta(i: Item, vez: Int, agora: LocalDateTime): Long? {
+        if (!i.cobrar || vez >= i.cobra.vezes) return null
+        val t = agora.plusMinutes(i.cobra.cada.toLong())
+        return if (t.toLocalDate() != agora.toLocalDate() || passou(i, t)) null else i.cobra.cada.toLong()
+    }
+    fun passou(i: Item, t: LocalDateTime) = i.cobra.ate?.let { t.toLocalTime() >= it } == true
+
+    /** Título e texto do aviso na vez [vez] (0 = a primeira). As frases se revezam, e da terceira vez em diante ele conta quantas já foram. */
+    fun fala(i: Item, vez: Int, feito: (String) -> Boolean): Pair<String, String> {
+        val k = i.cobra; val ids = k.placar.flatMap { it.ids }; val (sim, nao) = k.placar.partition { it.ids.all(feito) }
+        val placar = listOfNotNull(sim.takeIf { it.isNotEmpty() }?.joinToString(", ", "Feito: ", ".") { it.nome },
+            nao.takeIf { it.isNotEmpty() }?.joinToString(", ", "Falta: ", ".") { it.nome + if (it.ids.size > 1) " (${it.ids.count(feito)} de ${it.ids.size})" else "" }).joinToString(" ")
+        fun poe(s: String) = s.replace("{n}", "${ids.count(feito)} de ${ids.size}").replace("{placar}", placar)
+        val base = if (vez > 0 && k.frases.isNotEmpty()) k.frases[(vez - 1) % k.frases.size] else i.texto
+        return poe(if (vez > 0 && i.meta) "Ainda falta: ${i.titulo}" else i.titulo) to (poe(base) + if (vez > 1) " Já avisei $vez vezes." else "").trim()
+    }
+
+    /** Quanto do volume do alarme sai [ms] depois de começar. Sobe em decibéis (30 deles), que é como o ouvido sente. */
+    fun ganho(ms: Long, sobe: Int): Float = if (sobe <= 0 || ms >= sobe * 1000L) 1f else Math.pow(10.0, -1.5 * (1 - ms.coerceAtLeast(0) / (sobe * 1000.0))).toFloat()
+
+    /**
+     * Evento da agenda com "#cobrar" na descrição: cobra na hora dele e, sem "[feito", na mesma hora dos sete dias seguintes, menos nos dias com "[adiado".
+     * [hora] null = dia inteiro. O texto nunca repete a descrição, que pode ter dado de cliente.
+     */
+    fun daAgenda(ev: Long, titulo: String, dia: LocalDate, hora: LocalTime?, descricao: String, agora: LocalDateTime): Item? {
+        if ("#cobrar" !in descricao || "[feito" in descricao) return null
+        val h = hora ?: LocalTime.of(10, 0); val ultimo = dia.plusDays(7); val hoje = agora.toLocalDate()
+        val d = generateSequence(maxOf(dia, hoje)) { it.plusDays(1) }.takeWhile { it <= ultimo }.firstOrNull { it.atTime(h) > agora && "[adiado $it]" !in descricao }
+        return Item("ag-$ev", titulo.ifBlank { "Compromisso" }, if (hoje <= dia) "É hoje." else "Era para ${"%02d/%02d".format(dia.dayOfMonth, dia.monthValue)}.", h, meta = true, cobrar = true, uma = d ?: ultimo,
+            cobra = Cobranca("ag-$ev", cada = 60, vezes = 4, ate = LocalTime.of(22, 30).takeIf { it > h }, adia = 60, aba = "agenda"))
+    }
 
     /** Próxima vez que o item toca, estritamente depois de [agora]. */
     fun proxima(i: Item, agora: LocalDateTime): LocalDateTime? {
@@ -142,14 +203,22 @@ object Json {
         it.getString("id"), it.getString("titulo"), it.optString("texto"), LocalTime.parse(it.getString("hora")),
         dias(it.optJSONArray("dias")), it.optString("tipo") == "alarme", it.optBoolean("meta"), it.optBoolean("cobrar"), it.optBoolean("ativo", true),
         dia(it, "uma"), dia(it, "pula"), it.optBoolean("codigo"), it.optBoolean("camera"), it.optString("som"), it.optInt("barra"),
+        it.optInt("sobe"), lerCobra(it.optJSONObject("cobra")),
     )
+    private fun textos(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
+    private fun lerCobra(o: JSONObject?) = if (o == null) Cobranca() else Cobranca(
+        o.optString("tema"), o.optInt("cada", 20).coerceAtLeast(1), o.optInt("vezes", 3), o.optString("ate").takeIf { it.length == 5 }?.let(LocalTime::parse), o.optString("alvo"), textos(o.optJSONArray("frases")),
+        o.optString("botao"), o.optBoolean("estuda"), o.optInt("adia", 10), o.optString("aba").ifEmpty { "hoje" }, o.optJSONArray("placar").objetos().map { Placar(it.getString("nome"), textos(it.optJSONArray("ids"))) },
+    )
+    private fun cobra(k: Cobranca) = JSONObject().put("tema", k.tema).put("cada", k.cada).put("vezes", k.vezes).put("ate", k.ate?.toString() ?: "").put("alvo", k.alvo).put("frases", JSONArray(k.frases))
+        .put("botao", k.botao).put("estuda", k.estuda).put("adia", k.adia).put("aba", k.aba).put("placar", JSONArray(k.placar.map { JSONObject().put("nome", it.nome).put("ids", JSONArray(it.ids)) }))
     private fun dia(o: JSONObject, k: String) = o.optString(k).takeIf { it.length == 10 }?.let(LocalDate::parse)
 
     fun lerFreio(f: JSONObject) = Freio(
         f.optBoolean("ligado", true), f.optBoolean("barrarReels", true),
         f.optJSONArray("apps").objetos().map { AppFreado(it.getString("pkg"), it.getString("nome"), it.optInt("limite", 20), it.optBoolean("ativo", true)) },
         f.optJSONArray("janelas").objetos().map { Janela(it.getString("nome"), LocalTime.parse(it.getString("de")), LocalTime.parse(it.getString("ate")), dias(it.optJSONArray("dias")), it.optBoolean("ativo", true)) },
-        f.optLong("tranca"), f.optInt("puxao"), f.optJSONArray("frases").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) } },
+        f.optLong("tranca"), f.optInt("puxao"), textos(f.optJSONArray("frases")),
     )
     fun lerDepois(a: JSONArray?) = a.objetos().map { Depois(it.getLong("em"), lerFreio(it.getJSONObject("freio"))) }.sortedBy { it.em }
 
@@ -174,7 +243,8 @@ object Json {
         .put("link", c.link)
         .put("itens", JSONArray(c.itens.map {
             JSONObject().put("id", it.id).put("titulo", it.titulo).put("texto", it.texto).put("hora", it.hora.toString()).put("dias", JSONArray(it.dias.sorted()))
-                .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo).put("codigo", it.codigo).put("camera", it.camera).put("som", it.som).put("barra", it.barra)
+                .put("tipo", if (it.alarme) "alarme" else "aviso").put("meta", it.meta).put("cobrar", it.cobrar).put("ativo", it.ativo).put("codigo", it.codigo).put("camera", it.camera).put("som", it.som).put("barra", it.barra).put("sobe", it.sobe)
+                .apply { if (it.cobra != Cobranca()) put("cobra", cobra(it.cobra)) }
                 .apply { it.uma?.let { d -> put("uma", d.toString()) }; it.pula?.let { d -> put("pula", d.toString()) } }
         }))
         .put("freio", freio(c.freio))

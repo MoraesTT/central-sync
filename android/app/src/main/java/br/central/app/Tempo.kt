@@ -78,11 +78,15 @@ object Tempo {
         val r = Dados.corrida ?: return
         parar(c)
         when (r.tipo) {
-            ESTUDO -> { if (r.id.isNotEmpty()) Dados.terminou(r.id); comecar(c, DESCANSO, "Descanso de $DESCANSO_MIN min", DESCANSO_MIN) }
+            ESTUDO -> { (r.id.ifEmpty { livre(r.ini) }).let { if (it.isNotEmpty()) Dados.terminou(it) }; comecar(c, DESCANSO, "Descanso de $DESCANSO_MIN min", DESCANSO_MIN) }
             DESCANSO -> chamar(c, "Acabou o descanso", "Mais 1 hora?", botao("Começar", Agenda.acao(c, "tempo-estudo", "")), botao("Chega por agora", Agenda.acao(c, "tempo-parar", "")))
             else -> chamar(c, "Hora de deitar", "Larga o celular.")
         }
     }
+
+    /** "Mais 1 hora" não diz de que bloco é: vale para o bloco de hoje, ainda não feito, de hora mais perto. */
+    private fun livre(ini: Long): String { val t = Instant.ofEpochMilli(ini).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        return Dados.config.itens.filter { it.cobra.estuda && it.valeEm(t.toLocalDate()) && !Dados.fez(it.chave) }.minByOrNull { Math.abs(it.hora.toSecondOfDay() - t.toLocalTime().toSecondOfDay()) }?.chave.orEmpty() }
 
     private fun chamar(c: Context, titulo: String, texto: String, vararg botoes: Notification.Action) = nm(c).notify(CHAMA, Notification.Builder(c, Agenda.AVISOS).setSmallIcon(R.drawable.ic_aviso).setColor(VERDE)
         .setContentTitle(titulo).setContentText(texto).setCategory(Notification.CATEGORY_REMINDER).setContentIntent(Agenda.abrirApp(c)).setAutoCancel(true).apply { botoes.forEach { addAction(it) } }.build())

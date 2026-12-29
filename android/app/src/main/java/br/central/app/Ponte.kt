@@ -1,6 +1,5 @@
 package br.central.app
 
-import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -29,7 +28,7 @@ class Ponte(private val a: MainActivity) {
     // celular
     @JavascriptInterface fun estado(): String {
         val hoje = LocalDate.now(); val cfg = JSONObject(Json.gravar(Dados.config))
-        val ids = Dados.config.itens.filter { it.meta }.map { it.id }
+        val ids = Dados.config.itens.filter { it.meta }.map { it.chave }.distinct()
         return JSONObject().put("versao", BuildConfig.VERSION_NAME).put("barreira", BuildConfig.TEM_BARREIRA)
             .put("itens", cfg.getJSONArray("itens")).put("freio", cfg.getJSONObject("freio"))
             .put("uso", JSONObject().apply { Dados.config.freio.apps.forEach { put(it.pkg, Dados.uso(it.pkg)) } })
@@ -57,9 +56,12 @@ class Ponte(private val a: MainActivity) {
     @JavascriptInterface fun feito(id: String, sim: Boolean) {
         if ((Dados.feitoEm(id, LocalDate.now()) != null) == sim) return
         Dados.marcar(id, sim)
-        if (sim) { Agenda.cancelarExtra(a, id); a.getSystemService(NotificationManager::class.java).cancel(id, 1) }
+        if (sim) Agenda.resolver(a, id)
     }
     @JavascriptInterface fun testar(alarme: Boolean) = if (alarme) Agenda.deNovo(a, Dados.TESTE.copy(alarme = true), 0, 0, 10) else Agenda.avisar(a, Dados.TESTE, 0)
+
+    /** Mostra agora um aviso da lista, para a pessoa ver como ele chega. */
+    @JavascriptInterface fun mostra(id: String) { Dados.item(id)?.let { Agenda.avisar(a, it, 0) } }
 
     // toques
     @JavascriptInterface fun escolheSom() = a.runOnUiThread { a.escolherSom() }

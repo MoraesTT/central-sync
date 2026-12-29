@@ -47,6 +47,26 @@ object Calendario {
         c.contentResolver.insert(Events.CONTENT_URI, v) ?: error("não gravou")
     }
 
+    /**
+     * Eventos com "#cobrar" na descrição, que o Claude ou a pessoa cria. Só os de dono da própria agenda: um convite de fora não cobra ninguém nem é alterado.
+     * shortcut: evento que se repete fica de fora, porque o "[feito" valeria para a série toda; tratar por ocorrência se um dia fizer falta.
+     */
+    fun cobrancas(c: Context): List<Item> = if (!pode(c)) emptyList() else try {
+        val agora = LocalDateTime.now(); val dia = 86_400_000L; val ms = System.currentTimeMillis()
+        c.linhas(Events.CONTENT_URI, arrayOf(Events._ID, Events.TITLE, Events.DTSTART, Events.ALL_DAY, Events.DESCRIPTION),
+            "${Events.DESCRIPTION} LIKE '%#cobrar%' AND ${Events.DELETED}=0 AND ${Events.DTSTART} BETWEEN ? AND ? AND ${Events.RRULE} IS NULL AND ${Events.ORIGINAL_ID} IS NULL AND (${Events.ORGANIZER} IS NULL OR ${Events.ORGANIZER}=${Events.OWNER_ACCOUNT}) AND ${Events.STATUS} IS NOT ${Events.STATUS_CANCELED} AND $FORA",
+            arrayOf("${ms - 9 * dia}", "${ms + 15 * dia}")) { q ->
+            val t = Instant.ofEpochMilli(q.getLong(2)).atZone(if (q.getInt(3) == 1) ZoneOffset.UTC else zona)
+            Regras.daAgenda(q.getLong(0), q.getString(1).orEmpty(), t.toLocalDate(), if (q.getInt(3) == 1) null else t.toLocalTime().withSecond(0).withNano(0), q.getString(4).orEmpty(), agora)
+        }.filterNotNull()
+    } catch (e: Exception) { Diario.anotar("agenda: erro ${e.javaClass.simpleName}"); emptyList() }
+
+    /** Deixa na descrição o que a pessoa respondeu, para o Claude ler: "[feito 2026-12-30 14:10]" ou "[adiado 2026-12-30]". */
+    fun anotar(c: Context, id: String, nota: String) { try {
+        val u = ContentUris.withAppendedId(Events.CONTENT_URI, id.removePrefix("ag-").toLong()); val d = c.linhas(u, arrayOf(Events.DESCRIPTION)) { it.getString(0).orEmpty() }.firstOrNull() ?: return
+        if ("[$nota]" !in d) c.contentResolver.update(u, ContentValues().apply { put(Events.DESCRIPTION, "$d\n[$nota]") }, null, null)
+    } catch (e: Exception) { Diario.anotar("agenda: não anotou, ${e.javaClass.simpleName}") } }
+
     /** Dias no formato 2026-12-24; [ate] não entra. */
     fun eventos(c: Context, de: String, ate: String): JSONArray {
         fun ms(d: String) = LocalDate.parse(d).atStartOfDay(zona).toInstant().toEpochMilli()

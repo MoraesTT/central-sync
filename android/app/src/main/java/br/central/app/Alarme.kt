@@ -55,6 +55,10 @@ class AlarmeService : Service() {
     private var id = ""
     private var vez = 0
     private var nivel = 1f
+    // A subida: o som começa baixo e chega ao volume cheio em [sobe] segundos; a vibração entra na metade.
+    private var sobe = 0
+    private var subiu = 0L
+    private var vibrou = false
 
     override fun onBind(i: Intent?) = null
 
@@ -81,7 +85,7 @@ class AlarmeService : Service() {
         if (item == null) { encerrar(); return START_NOT_STICKY }
         h.removeCallbacksAndMessages(null)
         Agenda.cancelarExtra(this, id); getSystemService(NotificationManager::class.java).cancel(ESPERA)
-        tocando = true; atual = this; nivel = 1f; desde = SystemClock.elapsedRealtime()
+        tocando = true; atual = this; nivel = 1f; if (trava == null) sobe = item.sobe; desde = SystemClock.elapsedRealtime()
         // Com o celular em uso, a tela cheia do aviso vira só uma faixa no topo: quem pode aparecer sobre os outros apps abre direto.
         if (Settings.canDrawOverlays(this)) try { startActivity(abre) } catch (e: Exception) { Diario.anotar("alarme: não abriu direto, ${e.javaClass.simpleName}") }
         if (conf) {
@@ -96,13 +100,13 @@ class AlarmeService : Service() {
     }
 
     private fun tocar() {
-        if (trava != null) return
+        if (trava != null) { h.post(degrau); return }
         trava = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "central:alarme").apply { acquire(11 * 60_000L) }
         val attr = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        vibrar(); ligarSom(attr, Dados.item(id)?.som.orEmpty())
+        ligarSom(attr, Dados.item(id)?.som.orEmpty())
     }
 
-    private fun vibrar() { getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
+    private fun vibrar() { vibrou = true; getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 500), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
 
     /** O toque escolhido pode falhar (arquivo estragado, por exemplo): aí vai o toque do app, depois um bipe, e tenta de novo. */
     private fun ligarSom(attr: AudioAttributes, escolhido: String) {
@@ -111,23 +115,30 @@ class AlarmeService : Service() {
             if (uri == null) continue
             val m = MediaPlayer()
             try {
-                m.setAudioAttributes(attr); m.setDataSource(this, uri); m.isLooping = true; m.prepare(); m.start(); som = m; volume(nivel)
+                m.setAudioAttributes(attr); m.setDataSource(this, uri); m.isLooping = true; m.prepare(); som = m; subiu = SystemClock.elapsedRealtime(); aplicar(); m.start(); h.post(degrau)
                 bipe?.release(); bipe = null
                 Log.i("Central", "alarme tocando som=true ($nome)")
                 Diario.anotar("alarme com som ($nome)")
                 return
-            } catch (e: Exception) { Log.w("Central", "toque $nome falhou: $e"); Diario.anotar("toque $nome falhou, ${e.javaClass.simpleName}"); m.release() }
+            } catch (e: Exception) { Log.w("Central", "toque $nome falhou: $e"); Diario.anotar("toque $nome falhou, ${e.javaClass.simpleName}"); m.release(); som = null }
         }
+        if (!vibrou) vibrar()
         try { if (bipe == null) bipe = ToneGenerator(AudioManager.STREAM_ALARM, 100).apply { startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK) } } catch (e: Exception) { Log.w("Central", "bipe falhou: $e") }
         h.postDelayed({ ligarSom(attr, escolhido) }, 3000)
     }
 
     /** Mais baixo durante a missão; zero enquanto a pessoa escolhe se espera. O silêncio nunca dura: volta sozinho se a página não disser nada. */
     private fun volume(v: Float) {
-        if (v == 0f) getSystemService(Vibrator::class.java)?.cancel() else if (nivel == 0f) vibrar()
+        if (v == 0f) getSystemService(Vibrator::class.java)?.cancel() else if (nivel == 0f) { sobe = 0; vibrar() } // depois do silêncio ele volta inteiro
         nivel = v; h.removeCallbacks(volta); if (v == 0f) h.postDelayed(volta, 45_000L)
-        try { som?.setVolume(v, v) } catch (_: IllegalStateException) { }
+        aplicar()
     }
+    private fun aplicar() { val v = nivel * Regras.ganho(SystemClock.elapsedRealtime() - subiu, sobe); try { som?.setVolume(v, v) } catch (_: IllegalStateException) { } }
+    private val degrau = object : Runnable { override fun run() {
+        val t = SystemClock.elapsedRealtime() - subiu; aplicar()
+        if (!vibrou && nivel > 0f && t >= sobe * 500L) vibrar()
+        if (t < sobe * 1000L) h.postDelayed(this, 500) else Log.i("Central", "alarme no volume cheio depois de $t ms")
+    } }
     private val volta = Runnable { volume(1f) }
 
     private fun adiar(n: Int, min: Int = 10) { Dados.item(id)?.let { Agenda.deNovo(this, it, min.toLong(), n) }; encerrar() }

@@ -7,7 +7,8 @@
    "texto": "Levanta e bebe água.",
    "som": "som-teste.mp3",
    "hora": "06:30",
-   "tipo": "alarme"
+   "tipo": "alarme",
+   "sobe": 8
   },
   {
    "id": "missao",
@@ -24,6 +25,25 @@
    "hora": "08:00",
    "meta": true,
    "cobrar": true
+  },
+  {
+   "id": "treino@1",
+   "titulo": "Foi no treino?",
+   "texto": "Hoje: {n}.",
+   "hora": "09:00",
+   "meta": true,
+   "cobrar": true,
+   "cobra": {
+    "tema": "treino",
+    "cada": 10,
+    "vezes": 5,
+    "ate": "10:00",
+    "alvo": "treino",
+    "frases": ["Marca aí."],
+    "botao": "Fui",
+    "adia": 10,
+    "placar": [{ "nome": "treino", "ids": ["treino"] }]
+   }
   },
   {
    "id": "leitura",

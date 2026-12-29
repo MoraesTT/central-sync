@@ -63,6 +63,43 @@ class RegrasTest {
         assertEquals(c, Json.ler(Json.gravar(c)))
     }
 
+    @Test fun cobrancaInsisteAteMarcarOuAteAHora() {
+        val i = item("06:00").copy(titulo = "Estudo 1 hora", texto = "Até 7h. Hoje: {n}.", meta = true, cobrar = true, cobra = Cobranca("estudo", cada = 10, vezes = 9, ate = LocalTime.of(7, 0), alvo = "e1", frases = listOf("Senta.", "Começa."), placar = listOf(Placar("Estudo", listOf("e1", "e2")))))
+        val seis = LocalDateTime.parse("2026-12-23T06:00")
+        assertEquals(10L, Regras.volta(i, 0, seis)); assertEquals(10L, Regras.volta(i, 4, seis.withMinute(40)))
+        assertNull("às 7h o bloco acabou", Regras.volta(i, 5, seis.withMinute(50))); assertNull(Regras.volta(i, 9, seis))
+        assertNull("não vira o dia", Regras.volta(i.copy(cobra = Cobranca(cada = 30)), 0, seis.withHour(23).withMinute(40)))
+        assertNull("aviso comum não volta", Regras.volta(item("06:00"), 0, seis))
+        assertTrue(Regras.passou(i, seis.withHour(7))); assertEquals("e1", i.chave)
+        val f = { k: String -> k == "e2" }
+        assertEquals("Estudo 1 hora" to "Até 7h. Hoje: 1 de 2.", Regras.fala(i, 0, f))
+        assertEquals("Ainda falta: Estudo 1 hora" to "Senta.", Regras.fala(i, 1, f))
+        assertEquals("Ainda falta: Estudo 1 hora" to "Senta. Já avisei 3 vezes.", Regras.fala(i, 3, f))
+        val p = item("21:15").copy(titulo = "Placar do dia: {n}", texto = "{placar}", cobra = Cobranca("placar", placar = listOf(Placar("estudo", listOf("e1", "e2")), Placar("treino", listOf("k")), Placar("Roacutan", listOf("rc")))))
+        assertEquals("Placar do dia: 2 de 4" to "Feito: Roacutan. Falta: estudo (1 de 2), treino.", Regras.fala(p, 0) { it == "e2" || it == "rc" })
+        assertEquals("Placar do dia: 4 de 4" to "Feito: estudo, treino, Roacutan.", Regras.fala(p, 0) { true })
+        val c = Config("", listOf(i, p.copy(id = "b", sobe = 60, cobra = p.cobra.copy(botao = "Marcar", estuda = true, adia = 0, aba = "agenda"))), freio, emptyList())
+        assertEquals(c, Json.ler(Json.gravar(c)))
+    }
+
+    @Test fun somSobeAosPoucos() {
+        assertEquals(1f, Regras.ganho(0, 0)); assertEquals(1f, Regras.ganho(60_000, 60)); assertEquals(1f, Regras.ganho(999_999, 60))
+        assertEquals("começa 30 dB abaixo", .0316f, Regras.ganho(0, 60), .0002f)
+        assertEquals("na metade, 15", .1778f, Regras.ganho(30_000, 60), .0002f)
+        assertTrue((1..60).all { Regras.ganho(it * 1000L, 60) > Regras.ganho((it - 1) * 1000L, 60) })
+    }
+
+    @Test fun eventoComCobrarNaDescricao() {
+        val dia = LocalDate.parse("2026-12-23"); fun le(d: String, em: LocalDateTime = qua, h: LocalTime? = LocalTime.of(14, 0)) = Regras.daAgenda(7, "Protocolar", dia, h, d, em)
+        assertNull(le("nada")); assertNull(le("#cobrar\n[feito 2026-12-23 14:10]"))
+        assertEquals(LocalDateTime.parse("2026-12-23T14:00"), Regras.proxima(le("#cobrar")!!, qua)); assertEquals("É hoje.", le("#cobrar")!!.texto)
+        assertEquals("a hora de hoje passou: amanhã", LocalDate.parse("2026-12-24"), le("#cobrar", qua.withHour(15))!!.uma)
+        assertEquals("adiou hoje", LocalDate.parse("2026-12-24"), le("#cobrar\n[adiado 2026-12-23]")!!.uma)
+        assertEquals("Era para 23/12.", le("#cobrar", qua.plusDays(2))!!.texto)
+        assertEquals("dia inteiro toca às 10h", LocalTime.of(10, 0), le("#cobrar", h = null)!!.hora)
+        val fim = le("#cobrar", qua.plusDays(7).withHour(15))!!; assertNull("depois de sete dias não marca mais", Regras.proxima(fim, qua.plusDays(7).withHour(15))); assertTrue(fim.ativo)
+    }
+
     private fun ms(t: LocalDateTime) = t.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     @Test fun trancarAgoraSoAbreDeVerdadeNaHora() {

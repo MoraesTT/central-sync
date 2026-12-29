@@ -57,6 +57,12 @@ object Dados {
         versao++
     }
 
+    /** Feito hoje: marcado, ou bloco de estudo que correu até o fim. */
+    fun fez(chave: String) = feitoEm(chave, LocalDate.now()) != null || chave in terminados()
+    // "Hoje não": o assunto fica quieto até amanhã
+    fun calado(tema: String) = tema.isNotEmpty() && tema in p.getStringSet("calou:${LocalDate.now()}", emptySet())!!
+    fun calar(tema: String) = LocalDate.now().let { d -> p.edit().putStringSet("calou:$d", p.getStringSet("calou:$d", emptySet())!! + tema).apply() }
+
     // tempo correndo e o que terminou hoje
     val corrida: Corrida? get() = p.getString("corrida", null)?.let { Tempo.ler(JSONObject(it)) }
     fun correr(r: Corrida?) = p.edit().apply { if (r == null) remove("corrida") else putString("corrida", Tempo.gravar(r).toString()) }.apply()
@@ -89,5 +95,7 @@ object Dados {
     fun levarPausas(): String = p.getString("pausas", "[]")!!.also { p.edit().remove("pausas").apply() }
 
     val TESTE = Item("teste", "Teste do Prumo", "Se você está vendo isto, funciona.", LocalTime.MIDNIGHT)
-    fun item(id: String?) = if (id == TESTE.id) TESTE else config.itens.firstOrNull { it.id == id }
+    /** O que a página mandou, mais os eventos da agenda que pedem cobrança. */
+    fun itens() = config.itens + Calendario.cobrancas(app)
+    fun item(id: String?) = if (id == TESTE.id) TESTE else (if (id?.startsWith("ag-") == true) Calendario.cobrancas(app) else config.itens).firstOrNull { it.id == id }
 }
