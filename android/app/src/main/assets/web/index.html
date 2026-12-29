@@ -10,7 +10,6 @@ const pinta = async () => {
   try { const m = await claude.use('mcp'); const d = (k) => new Date(Date.now() + k * 864e5).toISOString(); ag = (await m.callTool('Google Calendar', 'list_events', { startTime: d(-1), endTime: d(3) })).payload.events.map((x) => x.summary).join(', ') || 'vazia'; } catch (x) { ag = 'erro ' + x.code; }
   $('r').textContent = `Central pronta. Gravações: ${n}. Trancado: ${e.trancado}. Agenda: ${ag}. Faltam: ${e.pend.filter((p) => !p.ok).map((p) => p.nome).join(', ') || 'nada'}.`;
   $('l').innerHTML = ''; for (const i of e.itens) { const li = document.createElement('li'); li.textContent = `${i.hora} ${i.titulo}${e.feitos[i.id] ? ', feito às ' + e.feitos[i.id] : ''}`; $('l').append(li); }
-  console.log('pagina: ' + $('r').textContent + ' ' + $('l').textContent); // o uiautomator às vezes lê a página atrasada; o teste confere por aqui
 };
 window.centralVolta = pinta; window.centralVoltar = () => false;
 $('g').onclick = () => col.doc('teste').set({ n: n + 1 });

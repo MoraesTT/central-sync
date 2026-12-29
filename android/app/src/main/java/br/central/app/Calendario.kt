@@ -26,7 +26,7 @@ object Calendario {
     fun pode(c: Context) = listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR).all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     private fun <T> Context.linhas(u: Uri, campos: Array<String>, onde: String? = null, args: Array<String>? = null, ordem: String? = null, f: (android.database.Cursor) -> T): List<T> =
-        contentResolver.query(u, campos, onde, args, ordem)?.use { q -> buildList { while (q.moveToNext()) add(f(q)) } } ?: emptyList()
+        (contentResolver.query(u, campos, onde, args, ordem) ?: error("a agenda não respondeu")).use { q -> buildList { while (q.moveToNext()) add(f(q)) } }
 
     /** Agenda separada por onde o Claude lê o que a pessoa marcou. Nunca aparece como compromisso nem recebe um. */
     private const val REGISTRO = "Dados do app"
@@ -59,8 +59,10 @@ object Calendario {
             arrayOf("${ms - 9 * dia}", "${ms + 15 * dia}")) { q ->
             val t = Instant.ofEpochMilli(q.getLong(2)).atZone(if (q.getInt(3) == 1) ZoneOffset.UTC else zona)
             Regras.daAgenda(q.getLong(0), q.getString(1).orEmpty(), t.toLocalDate(), if (q.getInt(3) == 1) null else t.toLocalTime().withSecond(0).withNano(0), q.getString(4).orEmpty(), agora)
-        }.filterNotNull()
-    } catch (e: Exception) { Log.w("Central", "cobranças da agenda", e); Diario.anotar("agenda: erro ${e.javaClass.simpleName}"); emptyList() }
+        }.filterNotNull().also { ultimas = it }
+    } catch (e: Exception) { Log.w("Central", "cobranças da agenda", e); Diario.anotar("agenda: erro ${e.javaClass.simpleName}"); ultimas }
+    /** Se a agenda falhar uma vez, vale a leitura anterior: lista vazia desmarcaria as cobranças. */
+    private var ultimas = emptyList<Item>()
 
     /** Deixa na descrição o que a pessoa respondeu, para o Claude ler: "[feito 2026-12-30 14:10]" ou "[adiado 2026-12-30]". */
     fun anotar(c: Context, id: String, nota: String) { try {

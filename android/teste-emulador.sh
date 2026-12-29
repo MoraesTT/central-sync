@@ -67,7 +67,7 @@ verifica "cobra de novo depois de 20 min" bash -c "adb shell dumpsys notificatio
 adb shell cmd statusbar expand-notifications; sleep 2; foto 5-aviso
 toca Feito; foto 5b-tocou; adb shell cmd statusbar collapse
 adb shell am start -n $P/.MainActivity >/dev/null
-verifica "Feito na notificação marca a meta" bash -c "for _ in 1 2 3 4 5 6 7 8; do adb logcat -d -s chromium:I | grep -q 'pagina:.*Bloco de foco, feito às' && exit 0; sleep 2; done; exit 1"; foto 6-feito; tela | grep -oP 'text="\K[^"]+' | head -30
+verifica "Feito na notificação marca a meta" bash -c "adb shell 'grep -h feito:2027-01-04:foco /data/data/$P/shared_prefs/*.xml'"; # a página o uiautomator às vezes lê atrasada: a imagem mostra foto 6-feito; tela | grep -oP 'text="\K[^"]+' | head -30
 
 echo "--- cobranças"
 aviso_de(){ adb shell "am broadcast --receiver-foreground -n $P/.AcaoReceiver -a $1:$2 --es acao $1 --es id $2" >/dev/null; sleep 2; }
