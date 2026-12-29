@@ -47,7 +47,7 @@ adb shell input keyevent 3; hora 010406292027.50; sleep 2; adb shell input keyev
 sleep 14
 verifica "alarme acende a tela e abre sozinho" espera_frente AlarmeActivity 10
 verifica "o som começa baixo e chega ao volume cheio" bash -c "for _ in 1 2 3 4 5 6; do adb logcat -d -s Central:I | grep -qE 'volume cheio depois de (8|9)[0-9]{3} ms' && exit 0; sleep 2; done; exit 1"
-verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | tee /dev/stderr | grep -qF 'alarme tocando som=true (escolhido)'"; foto 4-alarme
+verifica "alarme toca som" bash -c "adb logcat -d -s Central:I | grep -qF 'alarme tocando som=true (escolhido)'"; foto 4-alarme
 verifica "sem resposta da página, entra a tela simples" tem "Adiar 10 min" 10; foto 4c-simples; toca "Adiar 10 min"; sleep 2
 verifica "soneca desliga o som" bash -c "! adb shell dumpsys activity services $P | grep -q AlarmeService"
 adb shell input keyevent 224; adb shell wm dismiss-keyguard; sleep 1
@@ -67,7 +67,7 @@ verifica "cobra de novo depois de 20 min" bash -c "adb shell dumpsys notificatio
 adb shell cmd statusbar expand-notifications; sleep 2; foto 5-aviso
 toca Feito; foto 5b-tocou; adb shell cmd statusbar collapse
 adb shell am start -n $P/.MainActivity >/dev/null
-verifica "Feito na notificação marca a meta" tem "feito às" 25; foto 6-feito; tela | grep -oP 'text="\K[^"]+' | head -30
+verifica "Feito na notificação marca a meta" bash -c "for _ in 1 2 3 4 5 6 7 8; do adb logcat -d -s chromium:I | grep -q 'pagina:.*Bloco de foco, feito às' && exit 0; sleep 2; done; exit 1"; foto 6-feito; tela | grep -oP 'text="\K[^"]+' | head -30
 
 echo "--- cobranças"
 aviso_de(){ adb shell "am broadcast --receiver-foreground -n $P/.AcaoReceiver -a $1:$2 --es acao $1 --es id $2" >/dev/null; sleep 2; }
@@ -77,8 +77,9 @@ hora 010409102027.05; sleep 6; verifica "e insiste no ritmo dela" avisa "Marca a
 aviso_de hoje-nao treino@1; verifica "Hoje não tira o aviso" nao avisa "Foi no treino?"
 hora 010409202027.10; sleep 6; verifica "e ele não volta no dia" nao avisa "Foi no treino?"
 hora 010410292027.55; sleep 12; verifica "evento com #cobrar na agenda vira cobrança" avisa "Protocolar"; foto 6c-agenda
+adb shell dumpsys alarm | grep -m3 "item:ag-"; adb logcat -d -s Central:W | tail -12; adb shell content query --uri content://com.android.calendar/events --projection _id:title:dtstart:organizer:ownerAccount:rrule:original_id:eventStatus:calendar_displayName:deleted:description
 N=$(adb shell dumpsys notification --noredact | grep -oP 'ag-\d+' | head -1); aviso_de feito "$N"; verifica "Feito tira o aviso" nao avisa "Ainda falta: Protocolar"
-adb shell content query --uri content://com.android.calendar/events --projection title:description | tee /dev/stderr | grep -A2 Protocolar | grep -q '\[feito 2027-01-04 10:30\]' && ok "e fica escrito na agenda" || ruim "e fica escrito na agenda"
+adb shell content query --uri content://com.android.calendar/events --projection title:description | grep -A2 Protocolar | grep -q '\[feito 2027-01-04 10:30\]' && ok "e fica escrito na agenda" || ruim "e fica escrito na agenda"
 
 elif [ "$PARTE" = pagina ]; then
 echo "--- página, documentos e agenda"
@@ -90,7 +91,7 @@ for c in READ WRITE; do adb shell pm grant $P android.permission.${c}_CALENDAR; 
 adb shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=t&account_type=LOCAL' --bind account_name:s:t --bind account_type:s:LOCAL --bind name:s:t --bind calendar_displayName:s:Teste --bind calendar_access_level:i:700 --bind ownerAccount:s:t --bind visible:i:1 --bind sync_events:i:1 --bind calendar_color:i:255"
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2
 toca "Marcar na agenda"; verifica "marca e lê a agenda do celular" tem "Agenda: Dentista de teste" 8; foto 20-agenda
-adb shell content query --uri content://com.android.calendar/reminders | tee /dev/stderr | grep -q 'minutes=60' && ok "o aviso vai junto" || ruim "o aviso vai junto"
+adb shell content query --uri content://com.android.calendar/reminders | grep -q 'minutes=60' && ok "o aviso vai junto" || ruim "o aviso vai junto"
 toca "Mandar registro"; verifica "sem a agenda separada, o registro não vai" tem "Registro: false IllegalStateException" 5
 adb shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=t&account_type=LOCAL' --bind account_name:s:t --bind account_type:s:LOCAL --bind name:s:d --bind calendar_displayName:s:'Dados do app' --bind calendar_access_level:i:700 --bind ownerAccount:s:t --bind visible:i:1 --bind sync_events:i:1 --bind calendar_color:i:255"
 toca "Mandar registro"; verifica "com a agenda separada, o registro vai" tem "Registro: true true true" 5

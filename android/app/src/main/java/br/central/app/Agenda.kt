@@ -93,7 +93,7 @@ object Agenda {
         val n = Notification.Builder(c, if (k.tema.isEmpty()) AVISOS else COBRA)
             .setSmallIcon(R.drawable.ic_aviso).setColor(VERDE)
             .setContentTitle(titulo).setContentText(texto).setStyle(Notification.BigTextStyle().bigText(texto))
-            .setCategory(Notification.CATEGORY_REMINDER)
+            .setCategory(Notification.CATEGORY_REMINDER).setGroup(if (k.tema.isEmpty()) i.id else COBRA) // grupo próprio: senão o Android junta com o aviso fixo e esconde os botões
             .setContentIntent(abrirApp(c, k.aba)).setAutoCancel(true).addExtras(Bundle().apply { putString(ITEM, i.id) })
         fun botao(t: String, pi: PendingIntent) = n.addAction(Notification.Action.Builder(null, t, pi).build())
         if (k.estuda) botao("Começar 1 hora", acao(c, "estuda", i.id))

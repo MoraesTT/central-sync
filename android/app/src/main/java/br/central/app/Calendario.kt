@@ -11,6 +11,7 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import android.provider.CalendarContract.Reminders
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -59,7 +60,7 @@ object Calendario {
             val t = Instant.ofEpochMilli(q.getLong(2)).atZone(if (q.getInt(3) == 1) ZoneOffset.UTC else zona)
             Regras.daAgenda(q.getLong(0), q.getString(1).orEmpty(), t.toLocalDate(), if (q.getInt(3) == 1) null else t.toLocalTime().withSecond(0).withNano(0), q.getString(4).orEmpty(), agora)
         }.filterNotNull()
-    } catch (e: Exception) { Diario.anotar("agenda: erro ${e.javaClass.simpleName}"); emptyList() }
+    } catch (e: Exception) { Log.w("Central", "cobranças da agenda", e); Diario.anotar("agenda: erro ${e.javaClass.simpleName}"); emptyList() }
 
     /** Deixa na descrição o que a pessoa respondeu, para o Claude ler: "[feito 2026-12-30 14:10]" ou "[adiado 2026-12-30]". */
     fun anotar(c: Context, id: String, nota: String) { try {

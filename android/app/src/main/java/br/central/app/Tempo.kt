@@ -89,7 +89,7 @@ object Tempo {
         return Dados.config.itens.filter { it.cobra.estuda && it.valeEm(t.toLocalDate()) && !Dados.fez(it.chave) }.minByOrNull { Math.abs(it.hora.toSecondOfDay() - t.toLocalTime().toSecondOfDay()) }?.chave.orEmpty() }
 
     private fun chamar(c: Context, titulo: String, texto: String, vararg botoes: Notification.Action) = nm(c).notify(CHAMA, Notification.Builder(c, Agenda.AVISOS).setSmallIcon(R.drawable.ic_aviso).setColor(VERDE)
-        .setContentTitle(titulo).setContentText(texto).setCategory(Notification.CATEGORY_REMINDER).setContentIntent(Agenda.abrirApp(c)).setAutoCancel(true).apply { botoes.forEach { addAction(it) } }.build())
+        .setContentTitle(titulo).setContentText(texto).setGroup("chama").setCategory(Notification.CATEGORY_REMINDER).setContentIntent(Agenda.abrirApp(c)).setAutoCancel(true).apply { botoes.forEach { addAction(it) } }.build())
 
     private fun nm(c: Context) = c.getSystemService(NotificationManager::class.java)
 
