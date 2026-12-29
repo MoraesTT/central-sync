@@ -75,6 +75,7 @@ class RegrasTest {
         assertEquals("Estudo 1 hora" to "Até 7h. Hoje: 1 de 2.", Regras.fala(i, 0, f))
         assertEquals("Ainda falta: Estudo 1 hora" to "Senta.", Regras.fala(i, 1, f))
         assertEquals("Ainda falta: Estudo 1 hora" to "Senta. Já avisei 3 vezes.", Regras.fala(i, 3, f))
+        assertEquals("pergunta fica como está", "Foi no treino?", Regras.fala(i.copy(titulo = "Foi no treino?"), 1, f).first)
         val p = item("21:15").copy(titulo = "Placar do dia: {n}", texto = "{placar}", cobra = Cobranca("placar", placar = listOf(Placar("estudo", listOf("e1", "e2")), Placar("treino", listOf("k")), Placar("Roacutan", listOf("rc")))))
         assertEquals("Placar do dia: 2 de 4" to "Feito: Roacutan. Falta: estudo (1 de 2), treino.", Regras.fala(p, 0) { it == "e2" || it == "rc" })
         assertEquals("Placar do dia: 4 de 4" to "Feito: estudo, treino, Roacutan.", Regras.fala(p, 0) { true })

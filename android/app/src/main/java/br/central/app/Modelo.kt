@@ -118,7 +118,7 @@ object Regras {
             nao.takeIf { it.isNotEmpty() }?.joinToString(", ", "Falta: ", ".") { it.nome + if (it.ids.size > 1) " (${it.ids.count(feito)} de ${it.ids.size})" else "" }).joinToString(" ")
         fun poe(s: String) = s.replace("{n}", "${ids.count(feito)} de ${ids.size}").replace("{placar}", placar)
         val base = if (vez > 0 && k.frases.isNotEmpty()) k.frases[(vez - 1) % k.frases.size] else i.texto
-        return poe(if (vez > 0 && i.meta) "Ainda falta: ${i.titulo}" else i.titulo) to (poe(base) + if (vez > 1) " Já avisei $vez vezes." else "").trim()
+        return poe(if (vez > 0 && i.meta && !i.titulo.endsWith("?")) "Ainda falta: ${i.titulo}" else i.titulo) to (poe(base) + if (vez > 1) " Já avisei $vez vezes." else "").trim()
     }
 
     /** Quanto do volume do alarme sai [ms] depois de começar. Sobe em decibéis (30 deles), que é como o ouvido sente. */

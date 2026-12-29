@@ -3,6 +3,7 @@ package br.central.app
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.VolumeShaper
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
@@ -36,9 +37,12 @@ object Sons {
     }
     fun apagar(c: Context, id: String) { if (id.matches(Regex("m\\d+\\.som"))) File(pasta(c), id).delete() }
 
-    @Synchronized fun provar(c: Context, id: String): Boolean {
+    /** [sobe]: a mesma subida do alarme, para o teste soar como a hora de verdade. */
+    @Synchronized fun provar(c: Context, id: String, sobe: Int): Boolean {
         parar(); val f = arquivo(c, id) ?: return false
-        prova = MediaPlayer().apply { setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()); setDataSource(f.path); isLooping = true; prepare(); start() }
+        prova = MediaPlayer().apply { setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()); setDataSource(f.path); isLooping = true; prepare()
+            if (sobe > 0) createVolumeShaper(VolumeShaper.Configuration.Builder().setDuration(sobe * 1000L).setCurve(FloatArray(16) { it / 15f }, FloatArray(16) { Regras.ganho(it * sobe * 1000L / 15, sobe) }).build()).apply(VolumeShaper.Operation.PLAY)
+            start() }
         return true
     }
     @Synchronized fun parar() { prova?.release(); prova = null }

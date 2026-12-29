@@ -33,7 +33,7 @@ class Ponte(private val a: MainActivity) {
             .put("itens", cfg.getJSONArray("itens")).put("freio", cfg.getJSONObject("freio"))
             .put("uso", JSONObject().apply { Dados.config.freio.apps.forEach { put(it.pkg, Dados.uso(it.pkg)) } })
             .put("reels", Dados.conta("reels")).put("feitos", JSONObject().apply { ids.forEach { put(it, Dados.feitoEm(it, hoje) ?: return@forEach) } })
-            .put("tempo", Dados.corrida?.takeIf { it.fim > System.currentTimeMillis() }?.let(Tempo::gravar) ?: JSONObject.NULL).put("terminados", JSONArray(Dados.terminados()))
+            .put("tempo", Dados.corrida?.takeIf { it.fim > System.currentTimeMillis() }?.let(Tempo::gravar) ?: JSONObject.NULL).put("terminados", JSONArray(Dados.terminados())).put("calados", JSONArray(Dados.calados()))
             .put("trancado", Dados.trancado()?.name ?: JSONObject.NULL).put("agenda", Calendario.pode(a))
             .put("pend", JSONArray(pendencias(a).map { JSONObject().put("id", it.id).put("nome", it.nome).put("porque", it.porque).put("ok", it.ok).put("confirmar", it.confirmar != null) }))
             .toString()
@@ -58,6 +58,7 @@ class Ponte(private val a: MainActivity) {
         Dados.marcar(id, sim)
         if (sim) Agenda.resolver(a, id)
     }
+    @JavascriptInterface fun antes() = responde { Dados.antes(7) }
     @JavascriptInterface fun testar(alarme: Boolean) = if (alarme) Agenda.deNovo(a, Dados.TESTE.copy(alarme = true), 0, 0, 10) else Agenda.avisar(a, Dados.TESTE, 0)
 
     /** Mostra agora um aviso da lista, para a pessoa ver como ele chega. */
@@ -66,7 +67,7 @@ class Ponte(private val a: MainActivity) {
     // toques
     @JavascriptInterface fun escolheSom() = a.runOnUiThread { a.escolherSom() }
     @JavascriptInterface fun apagaSom(id: String) = Sons.apagar(a, id)
-    @JavascriptInterface fun provaSom(id: String) = responde { Sons.provar(a, id) }
+    @JavascriptInterface fun provaSom(id: String, sobe: Int) = responde { Sons.provar(a, id, sobe) }
     @JavascriptInterface fun paraSom() = Sons.parar()
 
     // tempo correndo

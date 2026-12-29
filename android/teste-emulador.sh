@@ -73,7 +73,7 @@ echo "--- cobranças"
 aviso_de(){ adb shell "am broadcast --receiver-foreground -n $P/.AcaoReceiver -a $1:$2 --es acao $1 --es id $2" >/dev/null; sleep 2; }
 adb shell input keyevent 3; hora 010408592027.55; sleep 12; verifica "a cobrança chega" avisa "Foi no treino?"
 adb shell cmd statusbar expand-notifications; sleep 2; foto 6b-cobranca; tela > "$OUT/u.xml"; grep -qF 'text="Fui"' "$OUT/u.xml" && grep -qF "Hoje não" "$OUT/u.xml" && ok "com os botões à vista" || ruim "com os botões à vista"; adb shell cmd statusbar collapse
-hora 010409102027.05; sleep 6; verifica "e insiste no ritmo dela" avisa "Ainda falta: Foi no treino?"
+hora 010409102027.05; sleep 6; verifica "e insiste no ritmo dela" avisa "Marca aí."
 aviso_de hoje-nao treino@1; verifica "Hoje não tira o aviso" nao avisa "Foi no treino?"
 hora 010409202027.10; sleep 6; verifica "e ele não volta no dia" nao avisa "Foi no treino?"
 hora 010410292027.55; sleep 12; verifica "evento com #cobrar na agenda vira cobrança" avisa "Protocolar"; foto 6c-agenda

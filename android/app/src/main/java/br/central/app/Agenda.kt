@@ -100,7 +100,7 @@ object Agenda {
         else if (i.meta) botao(k.botao.ifEmpty { "Feito" }, acao(c, "feito", i.id))
         else if (k.botao.isNotEmpty()) botao(k.botao, abrirApp(c, k.aba))
         if (k.adia > 0) botao(if (k.adia == 60) "Daqui a 1 hora" else if (k.tema.isEmpty()) "Adiar ${k.adia} min" else "Daqui a ${k.adia} min", acao(c, "adiar", i.id))
-        if (k.tema.isNotEmpty()) botao("Hoje não", acao(c, "hoje-nao", i.id))
+        if (k.tema.isNotEmpty() && k.tema != "placar") botao("Hoje não", acao(c, "hoje-nao", i.id))
         // Uma cobrança por vez na cortina: com duas, o Android junta tudo num grupo e esconde os botões. A que ficou para trás volta sozinha.
         c.getSystemService(NotificationManager::class.java).notify(if (k.tema.isEmpty()) i.id else COBRA, 1, n.build())
     }

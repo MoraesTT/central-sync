@@ -53,21 +53,29 @@ object Dados {
     fun feitoEm(id: String, d: LocalDate): String? = p.getString("feito:$d:$id", null)
     fun marcar(id: String, feito: Boolean, d: LocalDate = LocalDate.now()) {
         val k = "feito:$d:$id"
-        p.edit().apply { if (feito) putString(k, LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString()) else remove(k) }.apply()
+        p.edit().apply { if (feito) putString(k, LocalTime.now().truncatedTo(ChronoUnit.MINUTES).toString()) else remove(k); if (id.startsWith(CONTA)) { if (feito) putBoolean("pago:$id", true) else remove("pago:$id") } }.apply()
         versao++
     }
 
     /** Feito hoje: marcado, ou bloco de estudo que correu até o fim. */
-    fun fez(chave: String) = feitoEm(chave, LocalDate.now()) != null || chave in terminados()
+    fun fez(chave: String) = feitoEm(chave, LocalDate.now()) != null || chave in terminados() || p.contains("pago:$chave")
+    /** Conta paga fica paga nos outros dias; o resto se marca de novo a cada dia. */
+    private const val CONTA = "conta:"
+    /** O que foi marcado nos últimos [dias] dias, sem hoje, para a página que ficou fechada: {"2026-12-28": {"kick": "20:31"}}. */
+    fun antes(dias: Long) = JSONObject().apply {
+        val tudo = p.all
+        for (n in 1..dias) { val ini = "feito:${LocalDate.now().minusDays(n)}:"; val m = tudo.filterKeys { it.startsWith(ini) }.mapKeys { it.key.removePrefix(ini) }; if (m.isNotEmpty()) put(ini.substring(6, 16), JSONObject(m)) }
+    }
     // "Hoje não": o assunto fica quieto até amanhã
-    fun calado(tema: String) = tema.isNotEmpty() && tema in p.getStringSet("calou:${LocalDate.now()}", emptySet())!!
-    fun calar(tema: String) = LocalDate.now().let { d -> p.edit().putStringSet("calou:$d", p.getStringSet("calou:$d", emptySet())!! + tema).apply() }
+    fun calados(): Set<String> = p.getStringSet("calou:${LocalDate.now()}", emptySet())!!
+    fun calado(tema: String) = tema.isNotEmpty() && tema in calados()
+    fun calar(tema: String) = p.edit().putStringSet("calou:${LocalDate.now()}", calados() + tema).apply()
 
     // tempo correndo e o que terminou hoje
     val corrida: Corrida? get() = p.getString("corrida", null)?.let { Tempo.ler(JSONObject(it)) }
     fun correr(r: Corrida?) = p.edit().apply { if (r == null) remove("corrida") else putString("corrida", Tempo.gravar(r).toString()) }.apply()
     fun terminados(d: LocalDate = LocalDate.now()): Set<String> = p.getStringSet("terminou:$d", emptySet())!!
-    fun terminou(id: String) = p.edit().putStringSet("terminou:${LocalDate.now()}", terminados() + id).apply()
+    fun terminou(id: String) = p.edit().putStringSet("terminou:${LocalDate.now()}", terminados() + id).apply().also { marcar(id, true) }
 
     // freio
     fun confirmar(nome: String) { p.edit().putBoolean("ok:$nome", true).apply(); versao++ }
