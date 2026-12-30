@@ -1,5 +1,6 @@
 package br.central.app
 
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -77,6 +78,9 @@ class Ponte(private val a: MainActivity) {
     // freio
     /** [depois]: regras mais frouxas que só valem daqui a 12 horas, cada uma com sua hora. */
     @JavascriptInterface fun freio(json: String, depois: String) = responde { val f = Json.lerFreio(JSONObject(json)); val d = Json.lerDepois(JSONArray(depois)); Dados.mudar { it.copy(freio = f, depois = d) }; a.runOnUiThread { FreioService.ajustar(a) }; true }
+    /** O aviso fixo que o Android exige do Freio ainda aparece? Só a pessoa pode apagá-lo, na chave que [escondeAviso] abre; o serviço segue de pé sem ele. */
+    @JavascriptInterface fun avisoFixo() = a.getSystemService(NotificationManager::class.java).getNotificationChannel(Agenda.FREIO)?.importance != NotificationManager.IMPORTANCE_NONE
+    @JavascriptInterface fun escondeAviso() = a.runOnUiThread { abrir(a, Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, Agenda.FREIO)) }
     /** Mostra a tela que tira do app, sem contar. */
     @JavascriptInterface fun mostraChega() = a.runOnUiThread { a.startActivity(Intent(a, ChegaActivity::class.java).putExtra("prova", true)) }
     /** Entrega e esquece: a página guarda no registro dela. */

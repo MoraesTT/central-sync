@@ -31,7 +31,7 @@ object Agenda {
         nm.createNotificationChannel(NotificationChannel(COBRA, "Cobranças", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true); vibrationPattern = longArrayOf(0, 250, 150, 250) })
         // O som do alarme sai do AlarmeService, em volume de alarme; o canal fica mudo para não tocar duas vezes.
         nm.createNotificationChannel(NotificationChannel(ALARMES, "Alarmes", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
-        nm.createNotificationChannel(NotificationChannel(FREIO, "Bloqueio ligado", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
+        nm.createNotificationChannel(NotificationChannel(FREIO, "Aviso fixo do Freio", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         nm.createNotificationChannel(NotificationChannel(TEMPO, "Tempo correndo", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false); setShowBadge(false) })
         nm.deleteNotificationChannel("demais") // até a 1.2, a frase descia como aviso; agora é a ChegaActivity
     }

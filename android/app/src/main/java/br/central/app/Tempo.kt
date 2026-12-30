@@ -19,8 +19,7 @@ object Tempo {
     const val DESCANSO = "descanso"
     const val CAMA = "cama"
     private const val DESCANSO_MIN = 15
-    /** O mesmo aviso do serviço do bloqueio: com dois avisos do app, o Android junta os dois num grupo e esconde a barra e os botões. */
-    const val BARRA = 8
+    private const val BARRA = 9
     private const val CHAMA = 13
 
     /** No Android 16 ou mais novo sobe para o alto da tela bloqueada e da barra do relógio, se o aparelho deixar; nos outros é a barra comum. */
@@ -28,7 +27,7 @@ object Tempo {
         val n = feito.coerceIn(0, total)
         val b = Notification.Builder(c, canal).setSmallIcon(R.drawable.ic_aviso).setContentTitle(titulo).setContentText(texto).setColor(VERDE)
             .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_PROGRESS)
-        if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            .setGroup("tempo") // grupo próprio: senão o Android junta com o aviso do Freio e esconde a barra e os botões
         if (Build.VERSION.SDK_INT >= 36) {
             b.setStyle(Notification.ProgressStyle().addProgressSegment(Notification.ProgressStyle.Segment(total).setColor(VERDE)).setProgress(n))
             b.extras.putBoolean("android.requestPromotedOngoing", true)
@@ -44,7 +43,7 @@ object Tempo {
         Dados.correr(r); nm(c).cancel(CHAMA); chama = tipo != ESTUDO
         val am = c.getSystemService(AlarmManager::class.java)
         if (Agenda.podeExato(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.fim, Agenda.acao(c, "tempo-fim", "")) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.fim, Agenda.acao(c, "tempo-fim", ""))
-        if (!FreioService.ajustar(c)) mostrar(c)
+        FreioService.ajustar(c); mostrar(c)
     }
 
     fun parar(c: Context) {

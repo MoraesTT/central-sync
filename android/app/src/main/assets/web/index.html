@@ -2,7 +2,7 @@
 <title>Central</title><link rel="stylesheet" href="fonte.css"><script src="ponte.js"></script>
 <style>body{margin:0;padding-top:var(--topo);background:#101312;color:#edf0ee;font:17px/1.45 "Instrument Sans",sans-serif}.c{padding:24px 20px 8px}h1{margin:0;font-size:28px;line-height:1.2;font-weight:600}main{padding:20px}button{min-height:48px;margin:0 8px 8px 0;padding:0 16px;border:0;border-radius:12px;background:#242927;color:inherit;font:600 16px "Instrument Sans",sans-serif}li{margin:4px 0}</style></head>
 <body><div class="c"><h1>Página de exemplo</h1><p>A página de verdade entra só no APK da pessoa. Esta confere se o celular responde.</p></div>
-<main><p id="r">Lendo</p><button id="g">Gravar</button><button id="a">Tocar alarme</button><button id="e">Marcar na agenda</button><button id="m">Mandar registro</button><button id="t">Trancar agora</button><button id="d">Destrancar</button><button id="s">Estudar</button><button id="v">Relatório</button><pre id="x" style="white-space:pre-wrap;font-size:13px"></pre><ul id="l"></ul></main>
+<main><p id="r">Lendo</p><button id="g">Gravar</button><button id="a">Tocar alarme</button><button id="e">Marcar na agenda</button><button id="m">Mandar registro</button><button id="t">Trancar agora</button><button id="d">Destrancar</button><button id="s">Estudar</button><button id="v">Relatório</button><button id="n">Esconder aviso</button><pre id="x" style="white-space:pre-wrap;font-size:13px"></pre><ul id="l"></ul></main>
 <script>
 const N = CentralNativo, $ = (i) => document.getElementById(i); let col, n = 0;
 const pinta = async () => {
@@ -15,7 +15,7 @@ window.centralVolta = pinta; window.centralVoltar = () => false;
 $('g').onclick = () => col.doc('teste').set({ n: n + 1 });
 $('a').onclick = () => N.testar(true); $('s').onclick = () => N.tempo('Estudo 1 hora', 60, 'e1');
 const tranca = (h) => { const f = JSON.parse(N.estado()).freio; N.freio(JSON.stringify({ ...f, janelas: [], tranca: h ? Date.now() + h * 36e5 : 0 }), '[]'); pinta(); };
-$('t').onclick = () => tranca(3); $('d').onclick = () => tranca(0); $('v').onclick = () => { $('x').textContent = N.relatorio(); };
+$('n').onclick = () => { if (N.avisoFixo()) N.escondeAviso(); else $('n').textContent = 'Aviso escondido'; }; $('t').onclick = () => tranca(3); $('d').onclick = () => tranca(0); $('v').onclick = () => { $('x').textContent = N.relatorio(); };
 $('e').onclick = async () => { const d = new Date(Date.now() + 864e5).toISOString().slice(0, 10), f = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10); try { await (await claude.use('mcp')).callTool('Google Calendar', 'create_event', { summary: 'Viagem de teste', allDay: true, startTime: d + 'T00:00:00', endTime: f + 'T00:00:00' }); await (await claude.use('mcp')).callTool('Google Calendar', 'create_event', { summary: 'Dentista de teste', startTime: d + 'T10:00:00', endTime: d + 'T11:00:00', overrideReminders: [{ method: 'popup', minutes: 60 }] }); } catch (x) { $('e').textContent = 'erro ' + x.code; } pinta(); };
 $('m').onclick = () => { const h = new Date().toLocaleDateString('sv-SE'), r = [N.temRegistro(), N.registra(h, 'primeiro'), N.registra(h, 'Peso 80,2 kg')].map((x) => JSON.parse(x)); $('x').textContent = 'Registro: ' + r.map((x) => x.erro || x.ok).join(' '); pinta(); };
 claude.use('db').then((db) => { col = db.collection('x'); col.onSnapshot((s) => { for (const c of s.docChanges()) if (c.doc.id === 'teste') n = c.doc.data().n; pinta(); }); });

@@ -120,11 +120,14 @@ verifica "fora do horário trancado, o Instagram abre direto" nao espera_frente 
 # Logo depois do botão de início, o Android às vezes volta para a tela inicial por cima do app.
 abre_app(){ adb shell input keyevent 3; sleep 3; adb shell am start -W -n $P/.MainActivity >/dev/null; espera_frente MainActivity 10; sleep 2; }
 # puxao = 1 min na config de teste
-verifica "a barra conta os minutos e diz quando sai" bash -c "for _ in 1 2 3 4 5 6 7 8; do adb shell dumpsys notification --noredact | grep -q 'Em 1 min você sai daqui' && exit 0; sleep 1; done; exit 1"
-adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-cortina; tem "Sair agora" 3 && ok "com os botões" || ruim "com os botões"; adb shell cmd statusbar collapse; sleep 1
+sleep 8; verifica "com o Instagram aberto, nenhum aviso conta o tempo" nao avisa " min hoje"; adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-cortina; adb shell cmd statusbar collapse; sleep 1
+verifica "o aviso fixo do Freio não conta nada" avisa "Freio ligado"
 verifica "somou 1 min, sai do app" espera_frente ChegaActivity 70; sleep 2; foto 7a-chega
 verifica "com a bronca" tem "Chega, né?" 5; verifica "e o que fazer no lugar" tem "Já deu por agora. Vai beber uma água." 1; verifica "e os minutos de cada app" tem "Instagram" 1
-toca "Sair"; verifica "sair volta para a tela inicial" nao espera_frente "$IG\|$P" 2; verifica "e a barra some" nao avisa "você sai daqui"
+toca "Sair"; verifica "sair volta para a tela inicial" nao espera_frente "$IG\|$P" 2
+abre_app; toca "Esconder aviso"; sleep 3; foto 7a-chave; b=$(tela | grep -oP 'class="android.widget.Switch"[^>]*?bounds="\K[^"]+' | head -1); read -r a c d e <<<"$(echo "$b" | tr -c '0-9\n' ' ')"; adb shell input tap $(((a+d)/2)) $(((c+e)/2)); sleep 2
+verifica "a chave do celular apaga o aviso fixo" nao avisa "Freio ligado"; verifica "e o freio segue de pé" bash -c "adb shell dumpsys activity services $P | grep -q 'isForeground=true'"
+abre_app; toca "Esconder aviso"; verifica "a página sabe que já sumiu" tem "Aviso escondido" 4; adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-sem-aviso; adb shell cmd statusbar collapse; adb shell input keyevent 3; sleep 2
 abre_ig; verifica "abrir de novo começa outra contagem, não expulsa na hora" nao espera_frente ChegaActivity 5; adb shell input keyevent 3; sleep 2
 abre_app; toca "Estudar"; sleep 2; verifica "o bloco de estudo vira uma barra" bash -c "adb shell dumpsys notification --noredact | grep -q 'Estudo 1 hora'"
 adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-estudo; aciona tempo-fim; verifica "terminar começa o descanso" avisa "Descanso de 15 min"; foto 7a-descanso; aciona tempo-parar; verifica "chega por agora tira a barra" nao avisa "Descanso de 15 min"; adb shell cmd statusbar collapse; sleep 1
