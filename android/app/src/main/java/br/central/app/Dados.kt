@@ -86,6 +86,11 @@ object Dados {
     fun conta(nome: String, d: LocalDate = LocalDate.now()) = p.getInt("n:$d:$nome", 0)
     fun contar(nome: String) { p.edit().putInt("n:${LocalDate.now()}:$nome", conta(nome) + 1).apply(); versao++ }
 
+    // tempo somado da lista inteira, e quanto ela já tinha na última vez que tirou a pessoa do app
+    fun soma() = config.freio.apps.sumOf { uso(it.pkg) }
+    fun ultimoChega() = p.getLong("chega:${LocalDate.now()}", 0)
+    fun chegou() { p.edit().putLong("chega:${LocalDate.now()}", soma()).apply(); contar("chega") }
+
     /** Por que o freio está trancado agora, olhando os apps da lista. */
     fun trancado(): Motivo? {
         val f = config.freio; val agora = LocalDateTime.now()

@@ -146,7 +146,7 @@ object Gastos {
         try {
             val docs = JSONObject(cofre.ler(DOCS)!!)
             // Sem internet, a conta ainda precisa virar o mês e envelhecer os dados.
-            val baixado = try { baixar() } catch (e: java.io.IOException) { erro = "Sem conexão com a busca. Tento de novo sozinho."; null }
+            val baixado = try { baixar(BuildConfig.DADOS_URL) } catch (e: java.io.IOException) { erro = "Sem conexão com a busca. Tento de novo sozinho."; null }
             val nova = baixado?.takeIf { it.getString("at") > docs.optString("_at") }
             val ib = nova?.let { Cifra.busca(it, cofre.ler(PEM)!!) }
             val bancos = baixado?.optJSONArray("st") ?: docs.optJSONArray("_bancos") ?: JSONArray()
@@ -171,8 +171,8 @@ object Gastos {
         erro = if (e is java.security.GeneralSecurityException) "Não consegui abrir os dados. Ligue de novo em Ajustes." else "Não consegui calcular os gastos agora."
     }
 
-    private fun baixar(): JSONObject {
-        val h = URL(BuildConfig.DADOS_URL).openConnection() as HttpURLConnection
+    fun baixar(url: String): JSONObject {
+        val h = URL(url).openConnection() as HttpURLConnection
         try {
             h.connectTimeout = 15_000; h.readTimeout = 30_000
             if (h.responseCode != 200) throw java.io.IOException("http ${h.responseCode}")

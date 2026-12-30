@@ -1,6 +1,5 @@
-<!-- O prumo: o fio desce da borda do ícone e segura o peso. O verde é o mesmo da linha do agora dentro do app. -->
+<!-- O P do Prumo: a linha a prumo e o peso encostado nela. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#EDF0EE" android:strokeWidth="3" android:pathData="M54,0V40" />
-    <path android:fillColor="#EDF0EE" android:pathData="M51,40H57V46H51Z" />
-    <path android:fillColor="#86C9A9" android:strokeColor="#86C9A9" android:strokeWidth="3" android:strokeLineJoin="round" android:pathData="M46,48H62V56L54,80L46,56Z" />
+    <path android:fillColor="#F3F1EA" android:pathData="M36.500,27h7a2.500,2.500 0,0 1,2.500 2.500v49a2.500,2.500 0,0 1,-2.500 2.500h-7a2.500,2.500 0,0 1,-2.500 -2.500v-49a2.500,2.500 0,0 1,2.500 -2.500z" />
+    <path android:fillColor="#8FD3B0" android:pathData="M50.500,27h2a18,18 0,0 1,0 36h-2z" />
 </vector>

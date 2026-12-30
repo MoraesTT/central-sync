@@ -57,6 +57,8 @@
   "ligado": true,
   "barrarReels": true,
   "puxao": 1,
+  "frases": ["Chega, né?|Já deu por agora."],
+  "rumos": [{ "de": "00:00", "ate": "23:59", "textos": ["Vai beber uma água."], "botao": "Ver o dia", "aba": "hoje" }],
   "apps": [
    {
     "pkg": "com.instagram.android",

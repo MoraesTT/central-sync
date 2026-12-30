@@ -23,10 +23,17 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +63,7 @@ class FreioService : Service() {
     override fun onBind(i: Intent?) = null
 
     private val tela = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { h.removeCallbacks(passo); if (i.action == Intent.ACTION_SCREEN_ON) { ultimo = SystemClock.elapsedRealtime(); voltou(); h.post(passo) } else { descarregar(); saiu() } }
+        override fun onReceive(c: Context, i: Intent) { h.removeCallbacks(passo); if (i.action == Intent.ACTION_SCREEN_ON) { ultimo = SystemClock.elapsedRealtime(); h.post(passo) } else { descarregar(); saiu() } }
     }
 
     override fun onCreate() {
@@ -98,55 +105,44 @@ class FreioService : Service() {
         lidoAte = agoraMs
         val t = SystemClock.elapsedRealtime()
         val passou = (t - ultimo).coerceIn(0, 3000); ultimo = t
-        if (novo != naTela) { descarregar(); if (vigiado(naTela)) saiu(); naTela = novo; if (vigiado(novo)) { if (novo != sessaoDe) { sessaoDe = novo; sessao = 0; puxoes = 0 } else voltou() } }
-        else if (vigiado(naTela)) { acumulado += passou; sessao += passou; if (acumulado >= 5000) descarregar() }
+        if (novo != naTela) { descarregar(); if (vigiado(naTela)) saiu(); naTela = novo }
+        else if (vigiado(naTela)) { acumulado += passou; if (acumulado >= 5000) descarregar() }
         if (!vigiado(naTela)) return
         Dados.vencer()
         val f = Dados.config.freio
         val uso = Dados.uso(naTela) + acumulado / 1000
         avisar(f, naTela, uso)
         val m = Regras.decidir(f, naTela, LocalDateTime.now(), uso)
-        if (m == null) { puxar(f, uso); return }
+        val soma = Dados.soma() + acumulado / 1000
+        if (m == null && !(Permissoes.sobrepor(this) && Regras.chega(f.puxao, soma, Dados.ultimoChega()))) { contar(f, uso, soma); return }
         saiu()
         if (t - cobriuEm < 2500 || !Permissoes.sobrepor(this)) return
         cobriuEm = t
-        Log.i("Central", "bloqueio $naTela $m")
-        Diario.anotar("bloqueou $naTela $m")
-        startActivity(Intent(this, BloqueioActivity::class.java).putExtra("pkg", naTela).putExtra("motivo", m.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        descarregar()
+        Log.i("Central", "bloqueio $naTela ${m ?: "CHEGA"}")
+        Diario.anotar(if (m != null) "bloqueou $naTela $m" else "tirou de $naTela, ${soma / 60} min somados")
+        val i = if (m != null) Intent(this, BloqueioActivity::class.java).putExtra("pkg", naTela).putExtra("motivo", m.name) else Intent(this, ChegaActivity::class.java)
+        startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
     }
 
-    // Tempo seguido no mesmo app: sair por menos de dois minutos não zera.
-    private var sessaoDe = ""
-    private var sessao = 0L
-    private var puxoes = 0
-    private var saiuEm = 0L
     private var noApp: Notification? = null
-    private var visto = -1 to -1
-    private var chamouEm = 0L
-    private fun saiu() { saiuEm = SystemClock.elapsedRealtime(); visto = -1 to -1; if (noApp != null) { noApp = null; nm().notify(Tempo.BARRA, fixo()) } }
-    private fun voltou() { if (saiuEm > 0 && SystemClock.elapsedRealtime() - saiuEm > 120_000) { sessao = 0; puxoes = 0 } }
+    private var visto = ""
+    private fun saiu() { visto = ""; if (noApp != null) { noApp = null; nm().notify(Tempo.BARRA, fixo()) } }
     private fun nm() = getSystemService(android.app.NotificationManager::class.java)
 
-    /** Enquanto o app está na tela: uma barra com os minutos de hoje, que de tantos em tantos minutos seguidos desce na frente com uma frase. */
-    private fun puxar(f: Freio, usoSeg: Long) {
+    /** Enquanto o app está na tela: uma barra com os minutos de hoje e quanto falta para sair. */
+    private fun contar(f: Freio, usoSeg: Long, soma: Long) {
         val app = f.apps.firstOrNull { it.pkg == naTela } ?: return
         if (f.puxao <= 0) return
-        val hoje = (usoSeg / 60).toInt(); val seguidos = (sessao / 60_000L).toInt(); val vez = seguidos / f.puxao; val desce = vez > puxoes; val t = SystemClock.elapsedRealtime()
-        // Trocar o aviso logo depois de descer recolheria a frase antes de dar para ler.
-        if (!desce && (visto == hoje to seguidos || t - chamouEm < 10_000)) return
-        visto = if (desce) -1 to -1 else hoje to seguidos // depois da frase, a barra volta aos minutos
-        val teto = if (f.ligado && app.limite in 1..720) app.limite else maxOf(60, hoje)
-        var titulo = "${app.nome}: $hoje min hoje"; var texto = if (teto == app.limite) "Faltam ${(teto - hoje).coerceAtLeast(0)} de $teto min." else "$seguidos min seguidos."
-        if (desce) {
-            puxoes = vez; chamouEm = t
-            titulo = "$seguidos min seguidos no ${app.nome}"
-            texto = (f.frases.getOrNull((vez - 1) % f.frases.size.coerceAtLeast(1)) ?: "Hora de sair.") + if (hoje > seguidos) " Hoje já são $hoje." else ""
-            Log.i("Central", "puxão $naTela $seguidos min"); Diario.anotar("avisou $seguidos min seguidos em $naTela")
-        }
-        val sair = PendingIntent.getActivity(this, 5, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-        val b = Tempo.barra(this, if (desce) Agenda.DEMAIS else Agenda.TEMPO, titulo, texto, hoje, teto).setOnlyAlertOnce(!desce).setContentIntent(Agenda.abrirApp(this, "freio"))
-            .addAction(Tempo.botao("Sair agora", sair)).addAction(Tempo.botao("Trancar 1 hora", Agenda.acao(this, "trancar", "")))
-        if (Build.VERSION.SDK_INT >= 36) b.setShortCriticalText("$hoje min")
+        val hoje = usoSeg / 60; val tudo = soma / 60
+        val sai = ((f.puxao * 60L - soma + Dados.ultimoChega() + 59) / 60).coerceAtLeast(1)
+        if (visto == "$hoje $tudo $sai") return
+        visto = "$hoje $tudo $sai"
+        val fecha = if (f.ligado && app.limite in 1..720) app.limite - hoje else Long.MAX_VALUE
+        val home = PendingIntent.getActivity(this, 5, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val b = Tempo.barra(this, Agenda.TEMPO, if (tudo > hoje) "$tudo min hoje, $hoje no ${app.nome}" else "$hoje min hoje no ${app.nome}", if (fecha <= sai) "Fecha em $fecha min." else "Em $sai min você sai daqui.", (f.puxao - sai).toInt(), f.puxao)
+            .setContentIntent(Agenda.abrirApp(this, "freio")).addAction(Tempo.botao("Sair agora", home)).addAction(Tempo.botao("Trancar 1 hora", Agenda.acao(this, "trancar", "")))
+        if (Build.VERSION.SDK_INT >= 36) b.setShortCriticalText("$tudo min")
         noApp = b.build().also { nm().notify(Tempo.BARRA, it) }
     }
 
@@ -192,17 +188,18 @@ class FreioService : Service() {
     }
 }
 
+private fun ComponentActivity.sair() {
+    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    finish()
+}
+private fun ComponentActivity.abrirAba(aba: String) { startActivity(Intent(this, MainActivity::class.java).setAction("aba:$aba").putExtra("aba", aba).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+
 /** Cobre o app bloqueado. Sair leva para a tela inicial; não há como abrir daqui. */
 class BloqueioActivity : ComponentActivity() {
     private var pedido by mutableStateOf<Pair<String, Motivo>?>(null)
 
     private fun ler(i: Intent) { val m = Motivo.valueOf(i.getStringExtra("motivo") ?: "LIMITE"); pedido = (i.getStringExtra("pkg") ?: "") to m; Dados.barrou(m) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); ler(i) }
-
-    private fun sair() {
-        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        finish()
-    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -233,8 +230,56 @@ class BloqueioActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
                 Botao("Sair", Claro, Grafite) { sair() }
                 Spacer(Modifier.height(12.dp))
-                Botao("Abrir o Prumo", Grafite, Claro) { startActivity(Intent(this@BloqueioActivity, MainActivity::class.java).setAction("aba:freio").putExtra("aba", "freio").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish() }
+                Botao("Abrir o Prumo", Grafite, Claro) { abrirAba("freio") }
             }
         }
     }
+}
+
+/** Tira a pessoa do app a cada tantos minutos somados e diz o que fazer no lugar. Não tem botão de continuar: para voltar, só abrindo o app de novo. */
+class ChegaActivity : ComponentActivity() {
+    /** Qual parada de hoje é esta; muda quando a tela é reaproveitada. */
+    private var vez by mutableIntStateOf(1)
+
+    private fun ler(i: Intent) {
+        if (!i.getBooleanExtra("prova", false) && Regras.chega(Dados.config.freio.puxao, Dados.soma(), Dados.ultimoChega())) Dados.chegou()
+        vez = Dados.conta("chega").coerceAtLeast(1)
+    }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); ler(i) }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        ler(intent)
+        setContent {
+            val f = Dados.config.freio
+            val (titulo, texto) = remember(vez) { (Regras.vez(f.frases, vez) ?: "Chega por agora").split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } } }
+            val estudando = remember(vez) { Dados.corrida?.let { it.tipo == Tempo.ESTUDO && it.fim > System.currentTimeMillis() } == true }
+            val rumo = remember(vez) { if (estudando) null else Regras.rumo(f, LocalDateTime.now()) }
+            val faz = if (estudando) "O tempo de estudo ainda está correndo." else Regras.vez(rumo?.textos.orEmpty(), vez) ?: "Levanta e bebe uma água."
+            val usos = remember(vez) { f.apps.map { it.nome to (Dados.uso(it.pkg) / 60).toInt() }.filter { it.second > 0 }.sortedByDescending { it.second } }
+            BackHandler { sair() }
+            Tela {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    Text(titulo, style = Titulo, fontSize = 40.sp, lineHeight = 46.sp, letterSpacing = (-.5).sp)
+                    Text("$texto $faz".trim(), Modifier.padding(top = 16.dp, bottom = 16.dp), fontSize = 20.sp, lineHeight = 28.sp)
+                }
+                Text("${Dados.soma() / 60} min hoje", style = Titulo)
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(12.dp), Arrangement.spacedBy(4.dp)) {
+                    usos.forEachIndexed { n, u -> Box(Modifier.weight(u.second.toFloat()).fillMaxHeight().background(CORES[n % CORES.size], RoundedCornerShape(4.dp))) }
+                }
+                usos.forEachIndexed { n, u ->
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).background(CORES[n % CORES.size], RoundedCornerShape(2.dp))); Text(u.first, Modifier.padding(start = 12.dp).weight(1f), color = Cinza); Text("${u.second} min")
+                    }
+                }
+                Text(if (vez > 1) "É a ${vez}ª vez hoje." else "É a primeira vez hoje.", Modifier.padding(top = 12.dp, bottom = 32.dp), color = Cinza)
+                if (rumo != null && rumo.botao.isNotEmpty()) {
+                    Botao(rumo.botao, Claro, Grafite) { if (rumo.aba == "estudo") { Tempo.comecar(this@ChegaActivity, Tempo.ESTUDO, "Estudo 1 hora", 60); sair() } else abrirAba(rumo.aba) }
+                    Spacer(Modifier.height(12.dp)); Botao("Sair", Grafite, Claro) { sair() }
+                } else Botao("Sair", Claro, Grafite) { sair() }
+                TextButton({ Agenda.acao(this@ChegaActivity, "trancar", "").send(); sair() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Trancar por 1 hora", color = Cinza) }
+            }
+        }
+    }
+    private companion object { val CORES = listOf(Color(0xFF86C9A9), Claro, Cinza) }
 }

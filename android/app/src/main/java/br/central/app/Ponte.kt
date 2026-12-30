@@ -77,6 +77,8 @@ class Ponte(private val a: MainActivity) {
     // freio
     /** [depois]: regras mais frouxas que só valem daqui a 12 horas, cada uma com sua hora. */
     @JavascriptInterface fun freio(json: String, depois: String) = responde { val f = Json.lerFreio(JSONObject(json)); val d = Json.lerDepois(JSONArray(depois)); Dados.mudar { it.copy(freio = f, depois = d) }; a.runOnUiThread { FreioService.ajustar(a) }; true }
+    /** Mostra a tela que tira do app, sem contar. */
+    @JavascriptInterface fun mostraChega() = a.runOnUiThread { a.startActivity(Intent(a, ChegaActivity::class.java).putExtra("prova", true)) }
     /** Entrega e esquece: a página guarda no registro dela. */
     @JavascriptInterface fun pausas(): String = Dados.levarPausas()
 
@@ -91,6 +93,8 @@ class Ponte(private val a: MainActivity) {
     @JavascriptInterface fun ligaBanco(codigo: String) = a.runOnUiThread { a.ligarBanco(codigo.trim()) }
     /** null = ainda não ligado. */
     @JavascriptInterface fun banco() = responde { Gastos.docs(a) }
+
+    @JavascriptInterface fun eventos() = Eventos.ler(a).orEmpty()
 
     // relatório
     @JavascriptInterface fun relatorio(): String = Relatorio.texto(a)

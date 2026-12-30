@@ -20,7 +20,6 @@ object Agenda {
     const val ALARMES = "alarmes"
     const val FREIO = "freio"
     const val TEMPO = "tempo"
-    const val DEMAIS = "demais"
     const val COBRA = "cobra"
     private const val ITEM = "item"
     /** Item com data só é marcado a menos deste tanto: a lista traz a semana inteira, e o Android limita os alarmes de cada app. */
@@ -34,7 +33,7 @@ object Agenda {
         nm.createNotificationChannel(NotificationChannel(ALARMES, "Alarmes", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
         nm.createNotificationChannel(NotificationChannel(FREIO, "Bloqueio ligado", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
         nm.createNotificationChannel(NotificationChannel(TEMPO, "Tempo correndo", NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false); setShowBadge(false) })
-        nm.createNotificationChannel(NotificationChannel(DEMAIS, "Tempo demais no app", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true); setShowBadge(false) })
+        nm.deleteNotificationChannel("demais") // até a 1.2, a frase descia como aviso; agora é a ChegaActivity
     }
 
     private fun intencao(c: Context, id: String, vez: Int, extra: Boolean, conf: Boolean = false) =

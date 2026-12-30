@@ -63,7 +63,7 @@ object Relatorio {
 
         parte("Bloqueio")
         linha("Ligado", sim(cfg.freio.ligado))
-        linha("Aviso de tempo", cfg.freio.puxao.let { if (it == 0) "desligado" else "a cada $it min" })
+        linha("Aviso de tempo", cfg.freio.puxao.let { if (it == 0) "desligado" else "a cada $it min somados, ${Dados.conta("chega")} hoje" })
         linha("Serviço", FreioService.ultimaVolta.let { if (it == 0L) "PARADO" else "rodando, última volta ${hora(it)}" })
         linha("Trancado agora", Dados.trancado()?.name ?: "não")
         cfg.freio.janelas.filter { it.ativo }.forEach { linha("Horário", "${it.de} às ${it.ate}") }

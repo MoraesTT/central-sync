@@ -59,7 +59,7 @@ class RegrasTest {
         assertEquals(LocalDateTime.parse("2026-12-24T12:30"), Regras.proxima(item("12:30").copy(pula = LocalDate.parse("2026-12-23")), qua))
         val s = item("09:00", setOf(3)).copy(pula = LocalDate.parse("2026-12-30"))
         assertEquals("pular a semana que vem não perde a outra", LocalDateTime.parse("2027-01-06T09:00"), Regras.proxima(s, qua))
-        val c = Config("", listOf(uma, s.copy(id = "b", codigo = true, som = "m1.som", barra = 30)), freio.copy(tranca = 5, puxao = 5, frases = listOf("Sai daí.")), emptyList(), 0, listOf(Depois(9, freio)))
+        val c = Config("", listOf(uma, s.copy(id = "b", codigo = true, som = "m1.som", barra = 30)), freio.copy(tranca = 5, puxao = 5, frases = listOf("Sai daí."), rumos = listOf(Rumo(Janela("", LocalTime.of(22, 30), LocalTime.of(5, 0)), listOf("Dorme."), "Que horas deitar", "saude"))), emptyList(), 0, listOf(Depois(9, freio)))
         assertEquals(c, Json.ler(Json.gravar(c)))
     }
 
@@ -81,6 +81,15 @@ class RegrasTest {
         assertEquals("Placar do dia: 4 de 4" to "Feito: estudo, treino, Roacutan.", Regras.fala(p, 0) { true })
         val c = Config("", listOf(i, p.copy(id = "b", sobe = 60, cobra = p.cobra.copy(botao = "Marcar", estuda = true, adia = 0, aba = "agenda"))), freio, emptyList())
         assertEquals(c, Json.ler(Json.gravar(c)))
+    }
+
+    @Test fun tiraDoAppACadaDezMinutosSomados() {
+        assertFalse(Regras.chega(10, 599, 0)); assertTrue(Regras.chega(10, 600, 0))
+        assertFalse("conta de novo a partir da última vez", Regras.chega(10, 1250, 655)); assertTrue(Regras.chega(10, 1255, 655)); assertFalse("nunca", Regras.chega(0, 9999, 0))
+        val f = freio.copy(rumos = listOf(Rumo(Janela("", LocalTime.of(8, 0), LocalTime.of(18, 0), setOf(1, 2, 3, 4, 5)), listOf("Trabalha.")), Rumo(Janela("", LocalTime.of(22, 0), LocalTime.of(6, 0)), listOf("Dorme."))))
+        assertEquals("Trabalha.", Regras.rumo(f, qua.withHour(9))!!.textos[0]); assertEquals("Dorme.", Regras.rumo(f, qua.withHour(1))!!.textos[0])
+        assertNull("no sábado não manda trabalhar", Regras.rumo(f, qua.plusDays(3).withHour(9)))
+        assertEquals("a", Regras.vez(listOf("a", "b"), 3)); assertEquals("a", Regras.vez(listOf("a", "b"), 0)); assertNull(Regras.vez(emptyList<String>(), 1))
     }
 
     @Test fun somSobeAosPoucos() {

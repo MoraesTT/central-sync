@@ -119,10 +119,12 @@ verifica "fora do horário trancado, o Instagram abre direto" nao espera_frente 
 # Logo depois do botão de início, o Android às vezes volta para a tela inicial por cima do app.
 abre_app(){ adb shell input keyevent 3; sleep 3; adb shell am start -W -n $P/.MainActivity >/dev/null; espera_frente MainActivity 10; sleep 2; }
 # puxao = 1 min na config de teste
-sleep 62; verifica "1 min seguido, o aviso desce" bash -c "adb shell dumpsys notification --noredact | grep -q '1 min seguidos no Instagram'"; foto 7a-puxao
-sleep 12; verifica "depois a barra conta os minutos no app" bash -c "adb shell dumpsys notification --noredact | grep -q 'Instagram: 1 min hoje'"
+verifica "a barra conta os minutos e diz quando sai" bash -c "for _ in 1 2 3 4 5 6 7 8; do adb shell dumpsys notification --noredact | grep -q 'Em 1 min você sai daqui' && exit 0; sleep 1; done; exit 1"
 adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-cortina; tem "Sair agora" 3 && ok "com os botões" || ruim "com os botões"; adb shell cmd statusbar collapse; sleep 1
-adb shell input keyevent 3; sleep 4; verifica "saiu do app, os avisos somem" bash -c "! adb shell dumpsys notification --noredact | grep -q 'Instagram: 1 min hoje'"
+verifica "somou 1 min, sai do app" espera_frente ChegaActivity 70; sleep 2; foto 7a-chega
+verifica "com a bronca" tem "Chega, né?" 5; verifica "e o que fazer no lugar" tem "Já deu por agora. Vai beber uma água." 1; verifica "e os minutos de cada app" tem "Instagram" 1
+toca "Sair"; verifica "sair volta para a tela inicial" nao espera_frente "$IG\|$P" 2; verifica "e a barra some" nao avisa "você sai daqui"
+abre_ig; verifica "abrir de novo começa outra contagem, não expulsa na hora" nao espera_frente ChegaActivity 5; adb shell input keyevent 3; sleep 2
 abre_app; toca "Estudar"; sleep 2; verifica "o bloco de estudo vira uma barra" bash -c "adb shell dumpsys notification --noredact | grep -q 'Estudo 1 hora'"
 adb shell cmd statusbar expand-notifications; sleep 2; foto 7a-estudo; aciona tempo-fim; verifica "terminar começa o descanso" avisa "Descanso de 15 min"; foto 7a-descanso; aciona tempo-parar; verifica "chega por agora tira a barra" nao avisa "Descanso de 15 min"; adb shell cmd statusbar collapse; sleep 1
 abre_app; toca "Trancar agora"; sleep 2; abre_ig
@@ -130,7 +132,7 @@ verifica "trancado, o Instagram é coberto" espera_frente BloqueioActivity 12; s
 verifica "o bloqueio diz o motivo" tem "Você trancou." 5; verifica "e a hora em que abre" tem "Abre" 1
 verifica "e o nome do app" tem "Instagram" 1
 toca "Sair"; sleep 1
-verifica "sair volta para a tela inicial" nao espera_frente "$IG\|$P" 1
+verifica "do bloqueio também volta para a tela inicial" nao espera_frente "$IG\|$P" 1
 abre_ig; verifica "abrir de novo bloqueia de novo" espera_frente BloqueioActivity 12
 abre_app; toca "Relatório"; verifica "o relatório conta o bloqueio" tem "bloqueou $IG" 5; foto 7b-relatorio
 toca "Destrancar"; sleep 1

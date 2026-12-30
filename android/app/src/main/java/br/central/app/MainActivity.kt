@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
     private fun js(s: String) = web.evaluateJavascript(s, null)
     private fun avisarPagina() = js("window.centralVolta&&window.centralVolta()")
-    override fun onResume() { super.onResume(); FreioService.ajustar(this); Gastos.aoAbrir(this); web.onResume() }
+    override fun onResume() { super.onResume(); FreioService.ajustar(this); Gastos.aoAbrir(this); Eventos.aoAbrir(applicationContext) { runOnUiThread { if (!isDestroyed) js("window.centralEventos&&window.centralEventos()") } }; web.onResume() }
     override fun onPause() { Sons.parar(); web.onPause(); super.onPause() }
     /** Também depois de baixar a cortina de avisos, onde dá para tocar em "Feito". */
     override fun onWindowFocusChanged(tem: Boolean) { super.onWindowFocusChanged(tem); if (tem) avisarPagina() }

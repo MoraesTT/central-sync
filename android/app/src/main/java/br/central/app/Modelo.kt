@@ -89,10 +89,15 @@ data class Freio(
     val janelas: List<Janela> = emptyList(),
     /** "Trancar agora": até quando, em milissegundos. */
     val tranca: Long = 0,
-    /** De quantos em quantos minutos seguidos no app chamar a atenção; 0 = nunca. Vale também com o bloqueio desligado. */
+    /** De quantos em quantos minutos, somando todos os apps da lista, tirar a pessoa do app; 0 = nunca. Vale também com o bloqueio desligado. */
     val puxao: Int = 0,
+    /** A bronca, "título|texto", uma por vez. */
     val frases: List<String> = emptyList(),
+    val rumos: List<Rumo> = emptyList(),
 )
+
+/** O que fazer em vez do app, conforme a hora. [aba] = onde o botão leva; "estudo" começa um bloco de 1 hora. */
+data class Rumo(val quando: Janela, val textos: List<String>, val botao: String = "", val aba: String = "")
 
 /** Regra mais frouxa que só passa a valer em [em] (milissegundos). */
 data class Depois(val em: Long, val freio: Freio)
@@ -103,6 +108,11 @@ data class Config(val link: String, val itens: List<Item>, val freio: Freio, val
 enum class Motivo { LIMITE, HORARIO, TRANCADO }
 
 object Regras {
+    /** Hora de tirar do app: [soma] e [ultima] em segundos de hoje, na lista inteira. */
+    fun chega(cada: Int, soma: Long, ultima: Long) = cada > 0 && soma - ultima >= cada * 60L
+    fun rumo(f: Freio, t: LocalDateTime) = f.rumos.firstOrNull { it.quando.contem(t) }
+    fun <T> vez(l: List<T>, n: Int): T? = if (l.isEmpty()) null else l[(n - 1).coerceAtLeast(0) % l.size]
+
     /** Minutos até cobrar de novo; null = chega por hoje. */
     fun volta(i: Item, vez: Int, agora: LocalDateTime): Long? {
         if (!i.cobrar || vez >= i.cobra.vezes) return null
@@ -214,11 +224,14 @@ object Json {
         .put("botao", k.botao).put("estuda", k.estuda).put("adia", k.adia).put("aba", k.aba).put("placar", JSONArray(k.placar.map { JSONObject().put("nome", it.nome).put("ids", JSONArray(it.ids)) }))
     private fun dia(o: JSONObject, k: String) = o.optString(k).takeIf { it.length == 10 }?.let(LocalDate::parse)
 
+    private fun janela(o: JSONObject) = Janela(o.optString("nome"), LocalTime.parse(o.getString("de")), LocalTime.parse(o.getString("ate")), dias(o.optJSONArray("dias")), o.optBoolean("ativo", true))
+    private fun janela(j: Janela) = JSONObject().put("nome", j.nome).put("de", j.de.toString()).put("ate", j.ate.toString()).put("dias", JSONArray(j.dias.sorted())).put("ativo", j.ativo)
     fun lerFreio(f: JSONObject) = Freio(
         f.optBoolean("ligado", true), f.optBoolean("barrarReels", true),
         f.optJSONArray("apps").objetos().map { AppFreado(it.getString("pkg"), it.getString("nome"), it.optInt("limite", 20), it.optBoolean("ativo", true)) },
-        f.optJSONArray("janelas").objetos().map { Janela(it.getString("nome"), LocalTime.parse(it.getString("de")), LocalTime.parse(it.getString("ate")), dias(it.optJSONArray("dias")), it.optBoolean("ativo", true)) },
+        f.optJSONArray("janelas").objetos().map(::janela),
         f.optLong("tranca"), f.optInt("puxao"), textos(f.optJSONArray("frases")),
+        f.optJSONArray("rumos").objetos().map { Rumo(janela(it), textos(it.optJSONArray("textos")), it.optString("botao"), it.optString("aba")) },
     )
     fun lerDepois(a: JSONArray?) = a.objetos().map { Depois(it.getLong("em"), lerFreio(it.getJSONObject("freio"))) }.sortedBy { it.em }
 
@@ -237,7 +250,8 @@ object Json {
 
     private fun freio(f: Freio) = JSONObject().put("ligado", f.ligado).put("barrarReels", f.barrarReels).put("tranca", f.tranca).put("puxao", f.puxao).put("frases", JSONArray(f.frases))
         .put("apps", JSONArray(f.apps.map { JSONObject().put("pkg", it.pkg).put("nome", it.nome).put("limite", it.limite).put("ativo", it.ativo) }))
-        .put("janelas", JSONArray(f.janelas.map { JSONObject().put("nome", it.nome).put("de", it.de.toString()).put("ate", it.ate.toString()).put("dias", JSONArray(it.dias.sorted())).put("ativo", it.ativo) }))
+        .put("janelas", JSONArray(f.janelas.map(::janela)))
+        .put("rumos", JSONArray(f.rumos.map { janela(it.quando).put("textos", JSONArray(it.textos)).put("botao", it.botao).put("aba", it.aba) }))
 
     fun gravar(c: Config): String = JSONObject()
         .put("link", c.link)

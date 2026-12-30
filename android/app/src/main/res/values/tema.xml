@@ -1,7 +1,7 @@
 <resources>
     <!-- Claro ou escuro muda com o celular: é por aqui que a página fica sabendo. -->
     <color name="fundo">#F4F6F5</color>
-    <color name="icone">#101312</color>
+    <color name="icone">#0F3A2C</color>
     <style name="Central" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/fundo</item>
     </style>
