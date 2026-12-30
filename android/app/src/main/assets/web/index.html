@@ -7,7 +7,7 @@
 const N = CentralNativo, $ = (i) => document.getElementById(i); let col, n = 0;
 const pinta = async () => {
   const e = JSON.parse(N.estado()); let ag = 'sem permissão';
-  try { const m = await claude.use('mcp'); const d = (k) => new Date(Date.now() + k * 864e5).toISOString(); ag = (await m.callTool('Google Calendar', 'list_events', { startTime: d(-1), endTime: d(3) })).payload.events.map((x) => x.summary).join(', ') || 'vazia'; } catch (x) { ag = 'erro ' + x.code; }
+  try { const m = await claude.use('mcp'); const d = (k) => new Date(Date.now() + k * 864e5).toISOString(); ag = (await m.callTool('Google Calendar', 'list_events', { startTime: d(-1), endTime: d(3) })).payload.events.map((x) => x.summary + (x.start.date ? ` ${x.start.date} a ${x.end.date}` : '')).join(', ') || 'vazia'; } catch (x) { ag = 'erro ' + x.code; }
   $('r').textContent = `Central pronta. Gravações: ${n}. Trancado: ${e.trancado}. Agenda: ${ag}. Faltam: ${e.pend.filter((p) => !p.ok).map((p) => p.nome).join(', ') || 'nada'}.`;
   $('l').innerHTML = ''; for (const i of e.itens) { const li = document.createElement('li'); li.textContent = `${i.hora} ${i.titulo}${e.feitos[i.id] ? ', feito às ' + e.feitos[i.id] : ''}`; $('l').append(li); }
 };
@@ -16,7 +16,7 @@ $('g').onclick = () => col.doc('teste').set({ n: n + 1 });
 $('a').onclick = () => N.testar(true); $('s').onclick = () => N.tempo('Estudo 1 hora', 60, 'e1');
 const tranca = (h) => { const f = JSON.parse(N.estado()).freio; N.freio(JSON.stringify({ ...f, janelas: [], tranca: h ? Date.now() + h * 36e5 : 0 }), '[]'); pinta(); };
 $('t').onclick = () => tranca(3); $('d').onclick = () => tranca(0); $('v').onclick = () => { $('x').textContent = N.relatorio(); };
-$('e').onclick = async () => { const d = new Date(Date.now() + 864e5).toISOString().slice(0, 10); try { await (await claude.use('mcp')).callTool('Google Calendar', 'create_event', { summary: 'Dentista de teste', startTime: d + 'T10:00:00', endTime: d + 'T11:00:00', overrideReminders: [{ method: 'popup', minutes: 60 }] }); } catch (x) { $('e').textContent = 'erro ' + x.code; } pinta(); };
+$('e').onclick = async () => { const d = new Date(Date.now() + 864e5).toISOString().slice(0, 10), f = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10); try { await (await claude.use('mcp')).callTool('Google Calendar', 'create_event', { summary: 'Viagem de teste', allDay: true, startTime: d + 'T00:00:00', endTime: f + 'T00:00:00' }); await (await claude.use('mcp')).callTool('Google Calendar', 'create_event', { summary: 'Dentista de teste', startTime: d + 'T10:00:00', endTime: d + 'T11:00:00', overrideReminders: [{ method: 'popup', minutes: 60 }] }); } catch (x) { $('e').textContent = 'erro ' + x.code; } pinta(); };
 $('m').onclick = () => { const h = new Date().toLocaleDateString('sv-SE'), r = [N.temRegistro(), N.registra(h, 'primeiro'), N.registra(h, 'Peso 80,2 kg')].map((x) => JSON.parse(x)); $('x').textContent = 'Registro: ' + r.map((x) => x.erro || x.ok).join(' '); pinta(); };
 claude.use('db').then((db) => { col = db.collection('x'); col.onSnapshot((s) => { for (const c of s.docChanges()) if (c.doc.id === 'teste') n = c.doc.data().n; pinta(); }); });
 N.barra(true, false);

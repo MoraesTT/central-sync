@@ -112,10 +112,12 @@ object Calendario {
         // A agenda principal de uma conta Google; sem ela, a primeira em que dá para escrever.
         val cal = c.linhas(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.ACCOUNT_TYPE, Calendars.IS_PRIMARY), "${Calendars.CALENDAR_ACCESS_LEVEL}>=${Calendars.CAL_ACCESS_CONTRIBUTOR} AND ${Calendars.VISIBLE}=1 AND $FORA") { Triple(it.getLong(0), it.getString(1) == "com.google", it.getInt(2) == 1) }
             .sortedByDescending { (if (it.second) 2 else 0) + (if (it.third) 1 else 0) }.firstOrNull()?.first ?: error("sem agenda")
-        val ini = ms(o.getString("startTime")); val fim = ms(o.getString("endTime")); val regra = o.optJSONArray("recurrenceData")?.optString(0)?.removePrefix("RRULE:")
+        // Dia inteiro: o Android guarda como meia-noite UTC, com o fim no dia seguinte ao último.
+        val inteiro = o.optBoolean("allDay"); val quando = { k: String -> o.getString(k).let { if (inteiro) LocalDate.parse(it.take(10)).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() else ms(it) } }
+        val ini = quando("startTime"); val fim = quando("endTime"); val regra = o.optJSONArray("recurrenceData")?.optString(0)?.removePrefix("RRULE:")
         val v = ContentValues().apply {
             put(Events.CALENDAR_ID, cal); put(Events.TITLE, o.getString("summary")); put(Events.DESCRIPTION, o.optString("description")); put(Events.EVENT_LOCATION, o.optString("location"))
-            put(Events.DTSTART, ini); put(Events.EVENT_TIMEZONE, zona.id)
+            put(Events.DTSTART, ini); put(Events.EVENT_TIMEZONE, if (inteiro) "UTC" else zona.id); put(Events.ALL_DAY, if (inteiro) 1 else 0)
             if (regra.isNullOrEmpty()) put(Events.DTEND, fim) else { put(Events.RRULE, regra); put(Events.DURATION, "PT${(fim - ini) / 60_000}M") }
             put(Events.AVAILABILITY, if (o.optString("availability").endsWith("FREE")) Events.AVAILABILITY_FREE else Events.AVAILABILITY_BUSY)
         }

@@ -90,8 +90,9 @@ verifica "sem permissão, a agenda diz que não está ligada" tem "Agenda: erro 
 for c in READ WRITE; do adb shell pm grant $P android.permission.${c}_CALENDAR; done
 adb shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=t&account_type=LOCAL' --bind account_name:s:t --bind account_type:s:LOCAL --bind name:s:t --bind calendar_displayName:s:Teste --bind calendar_access_level:i:700 --bind ownerAccount:s:t --bind visible:i:1 --bind sync_events:i:1 --bind calendar_color:i:255"
 adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 2
-toca "Marcar na agenda"; verifica "marca e lê a agenda do celular" tem "Agenda: Dentista de teste" 8; foto 20-agenda
+toca "Marcar na agenda"; verifica "marca e lê a agenda do celular" tem "Dentista de teste" 8; verifica "dia inteiro entra e volta nos mesmos dias" tem "Viagem de teste $(date -u -d "+1 day" +%F) a $(date -u -d "+3 day" +%F)" 2; foto 20-agenda
 adb shell content query --uri content://com.android.calendar/reminders | grep -q 'minutes=60' && ok "o aviso vai junto" || ruim "o aviso vai junto"
+verifica "a lista de eventos desceu da internet" adb shell ls /data/data/$P/files/eventos.json
 toca "Mandar registro"; verifica "sem a agenda separada, o registro não vai" tem "Registro: false IllegalStateException" 5
 adb shell "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=t&account_type=LOCAL' --bind account_name:s:t --bind account_type:s:LOCAL --bind name:s:d --bind calendar_displayName:s:'Dados do app' --bind calendar_access_level:i:700 --bind ownerAccount:s:t --bind visible:i:1 --bind sync_events:i:1 --bind calendar_color:i:255"
 toca "Mandar registro"; verifica "com a agenda separada, o registro vai" tem "Registro: true true true" 5
